@@ -23,7 +23,7 @@ Adjust the light in `Assets/Scenes/Tideglass.unity`. Temperature controls warmth
 
 - Queried the active camera, light count, type, temperature, intensity and ambient mode in the editor. Entered and exited Play Mode. Fixed a disposal-order error when the island hierarchy unloaded ahead of the camera and repeated the check.
 - Built again from a fresh copy of the public sources. Both WebGL and Windows x64 targets returned success. The Unity CLI log included an initial licensing-client diagnostic, followed by successful entitlement resolution.
-- Loaded the web player in Edge at 1100 and 360 CSS pixels. Completed Palm Key in two moves, opened Lemon Bay, and tested the touch hint in portrait. The portrait HUD uses a separate row for the four top buttons.
+- Loaded the web player in Edge at 1100 and 360 CSS pixels. Completed Palm Key in two moves, opened Lemon Bay, and tested the touch hint in portrait. [Version 1.1](docs/ui.md) adds a separate flow and turn meter below the island selector in portrait and a two-column chart. The current WebGL checks include widths of 320, 390, 840 and 1,200 CSS pixels.
 - The standalone puzzle checks do not need Unity. They exercise the same file the player uses. The checks do not measure graphics performance.
 
 ## References

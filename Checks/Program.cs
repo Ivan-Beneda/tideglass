@@ -42,4 +42,48 @@ for (int level = 0; level < Canals.LevelCount; level++)
     Require(board.Ports.SequenceEqual(original) && board.Undo()==-1, "Reset clears history");
     Console.WriteLine($"Level {level+1}, size {board.Size}, reference {steps.Count}, tiles {string.Join(",",steps)}");
 }
+var trip = new Voyage();
+Require(!trip.ChartOpen && trip.Peek(0) == null, "Empty voyage");
+trip.Toggle();
+Require(!trip.ChartOpen, "No chart until a board exists");
+var firstBoard = trip.Visit(0);
+int move = firstBoard.Hint();
+Require(firstBoard.Turn(move), "Start a puzzle");
+var partial = firstBoard.Ports.ToArray();
+trip.Toggle();
+Require(trip.ChartOpen && trip.Cursor == 0, "Opening selects active island");
+trip.Focus(2, 3);
+trip.Focus(1, 3);
+Require(trip.Cursor == 4 && trip.Active == firstBoard, "Moving the cursor never changes island");
+var side = trip.Visit(trip.Cursor);
+Require(!trip.ChartOpen && side.Level == 4 && side.Turns == 0, "Commit a selection");
+side.Turn(side.Hint());
+var resumed = trip.Visit(0);
+Require(resumed.Ports.SequenceEqual(partial) && resumed.Turns == 1, "Restore exact turn and orientation");
+Require(resumed.Undo() == move && resumed.Turns == 0, "Resume keeps undo history");
+Require(trip.Peek(4) == side && side.Turns == 1, "Independent timelines");
+var fresh = trip.Visit(4, true);
+Require(fresh != side && fresh.Turns == 0, "Reset replaces only the active board");
+Require(trip.Peek(0) == firstBoard && trip.Peek(12) == null && trip.Peek(-1) == null, "Read-only preview bounds");
+foreach (int columns in new [] { 2, 3 })
+{
+    for (int level = 0; level < Canals.LevelCount; level++)
+    {
+        foreach (int d in new [] { 0, 1, 2, 3 })
+        {
+            trip.Visit(level);
+            trip.Toggle();
+            trip.Focus(d, columns);
+            int focus = trip.Cursor;
+            Require(focus >= 0 && focus < Canals.LevelCount, "Chart stays in range");
+            Require((d & 1) == 1 ? focus / columns == level / columns : focus % columns == level % columns,
+                "No accidental line wrap or column shift");
+            if (focus != level) trip.Focus((d + 2) % 4, columns);
+            Require(trip.Cursor == level && trip.ChartOpen, "Reversible movement");
+            trip.Toggle();
+            trip.Focus(d, columns);
+            Require(trip.Cursor == level && !trip.ChartOpen, "Closed chart ignores input");
+        }
+    }
+}
 Console.WriteLine($"{checks} assertions passed.");

@@ -4,5 +4,7 @@
     <TargetFramework>net11.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
-  <ItemGroup><Compile Include="../Assets/Tideglass/Canals.cs" Link="Canals.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="../Assets/Tideglass/Canals.cs" Link="Canals.cs" />
+    <Compile Include="../Assets/Tideglass/Voyage.cs" Link="Voyage.cs" />
+  </ItemGroup>
 </Project>

@@ -5,21 +5,50 @@
 <title>Tideglass · Ivan Beneda</title>
 <link rel="icon" href="data:,">
 <style>
-*{box-sizing:border-box}html,body{background:#063947;color:#efffee;margin:0;font:500 16px/1.5 system-ui,sans-serif}
-#app{position:relative;margin:auto;max-width:1700px;aspect-ratio:16/10;max-height:100vh;min-height:320px;overflow:hidden}
+*{box-sizing:border-box}
+html,body{background:#07283b;color:#fff9dd;margin:0;font:500 16px/1.5 system-ui,sans-serif}
+#app{position:relative;margin:auto;max-width:1700px;width:100%;aspect-ratio:16/10;max-height:100svh;min-height:300px;overflow:hidden}
 canvas{display:block;width:100%;height:100%;position:absolute;inset:0;outline:0;touch-action:none}
-#loading{position:absolute;inset:0;display:grid;place-content:center;text-align:center;padding:24px;
-background:linear-gradient(180deg,#0d6678,#075367 55%,#063946)}
+canvas:focus-visible{outline:3px solid #ffd56b;outline-offset:-3px}
+#loading{position:absolute;inset:0;display:grid;place-content:center;text-align:center;padding:18px;background:#082f46}
 [hidden]{display:none!important}
-h1{font-size:clamp(34px,6.8vw,82px);margin:0;line-height:1;font-family:Georgia,serif;font-style:italic;letter-spacing:-.05em}
-p{margin:.65em 0;max-width:32em;color:#d4fcf2}
-progress{width:80%;height:12px;margin:12px auto;accent-color:#ffd373}
-button{color:#143d47;background:#ffd373;font:inherit;border:0;border-radius:6px;min-height:42px}
-@media (max-width:570px) and (orientation:portrait){#app{aspect-ratio:4/5}}
+h1{font-size:clamp(38px,6.6vw,82px);margin:0;line-height:1;font-family:Georgia,serif;font-style:italic;letter-spacing:-.05em}
+p{margin:.65em 0;max-width:32em;color:#d4fcf2;line-height:1.35}
+progress{display:block;width:min(78vw,295px);height:8px;margin:12px auto;accent-color:#ffd373;appearance:none;border:0;border-radius:4px;overflow:hidden;background:#24566a;color:#ffcf61}
+progress::-webkit-progress-bar{background:#24566a}
+progress::-webkit-progress-value{background:#ffcf61;border-radius:4px}
+progress::-moz-progress-bar{background:#ffcf61;border-radius:4px}
+button{color:#143d47;background:#ffd373;font:inherit;border:0;border-radius:6px;min-height:46px;font-weight:700}
+button:focus-visible{outline:3px solid white;outline-offset:3px}
+.art{display:block;margin:auto auto 9px;width:clamp(150px,34svh,310px)}
+.ray{transform-origin:193px 40px;animation:sweep 3.2s ease-in-out infinite alternate}
+.boat{animation:tide 3s ease-in-out infinite alternate}
+@keyframes sweep{from{transform:rotate(0)}to{transform:rotate(-15deg)}}
+@keyframes tide{from{transform:translate(1px,0)}to{transform:translate(8px,2px)}}
+@media (prefers-reduced-motion: reduce){.ray,.boat{animation:none}}
+@media (max-width:700px) and (orientation:portrait){#app{aspect-ratio:3/4.7}}
+@media (max-height:420px){.art{width:128px}p{font-size:15px}.error .art{display:none}}
+.sr{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 </style></head>
 <body><main id="app">
-<canvas id="islands" width="1100" height="688" tabindex="0" aria-label="Tideglass"></canvas>
-<section id="loading" role="status"><h1>Tideglass</h1><p id="status"></p><progress value="0" max="1"></progress><button hidden id="again"></button></section>
+<p id="controls" class="sr"></p>
+<canvas aria-describedby="controls" id="islands" width="1100" height="688" tabindex="0" aria-label="Tideglass"></canvas>
+<section id="loading" role="status"><svg class="art" viewBox="0 0 310 141" aria-hidden="true">
+<defs><linearGradient id="light" x1="1" x2="0"><stop stop-color="#fff3ac" stop-opacity=".85"/><stop offset="1" stop-color="#fff3ac" stop-opacity="0"/></linearGradient></defs>
+<circle cx="151" cy="68" r="52" fill="#ffce67"/>
+<path d="M75 72h121l-10 5h-96zm50 10h87l-7 5h-81zm-24 13h92l-20 17H91z" fill="#f3a955"/>
+<path d="m260 104-9-17-20-4-7-8-35-6-40 7-14 16-18 2-17 10z" fill="#37aa95"/>
+<path d="m248 104-17-15-35-6-19 6-13 9-28 1-15 5z" fill="#236779"/>
+<path d="m180 82 6-34h15l7 34z" fill="#fff5ce"/>
+<path d="m182 71 1.7-10 19-4 2 10zM177 47h32v5h-32zM181 33l12-10 13 10z" fill="#e8573f"/>
+<path d="M185 35h17v10h-17z" fill="#fff9e0"/><path d="M190 82V72q3-6 7 0v10m-5-47h2v10h-2Z" fill="#18354b"/>
+<path class="ray" d="M192 38v5L17 74V9z" fill="url(#light)"/>
+<path d="M213 90q16-10 16-30" fill="none" stroke="#f6af75" stroke-width="4"/><path d="M228 60q-10-19-24-9 12-1 16 6-18-6-20 12 11-9 25-7-15 7-11 17 7-13 16-16l18 11q-3-15-14-17 8-7 16-6-14-9-22 9" fill="#8bd58b"/>
+<g class="boat"><path d="M49 103h53l-13 9H59Z" fill="#e8573f"/><path d="M74 98V64L52 98zm4 0h19L78 78Z" fill="#fff4cc"/></g>
+<path d="M24 113h265M81 122h62m28 0h84m-155 9h52m16 0h33m-83-19h15" stroke="#59c6cb" stroke-width="4" stroke-linecap="round"/>
+<path d="M73 33q7-2 12 4 2-8 9-9m-45 21q7-1 10 5 5-7 10-6" fill="none" stroke="#f6f0df" stroke-width="2.6" stroke-linecap="round"/>
+</svg>
+<h1>Tideglass</h1><p id="status"></p><progress value="0" max="1"></progress><button hidden id="again"></button></section>
 </main><script>
 const sk = new URLSearchParams(location.search).get("lang")==="sk";
 document.documentElement.lang=sk?"sk":"en";
@@ -27,6 +56,9 @@ const $=q=>document.querySelector(q);
 const canvas=$("#islands");
 const statusLine=$("#status");
 const again=$("#again");
+const tip=sk?"Ťukni na kanál alebo ho vyber šípkami a otoč medzerníkom. L otvorí mapu, H poradí, Z vráti ťah.":"Tap a canal or select it with the arrows and press Space. L opens the chart, H suggests a turn and Z undoes it.";
+$("#controls").textContent=tip;
+$("progress").setAttribute("aria-label",sk?"Načítanie hry":"Loading game");
 let previous=0;
 function measure(){
   const height=Math.ceil($("#app").getBoundingClientRect().height);
@@ -36,6 +68,8 @@ function measure(){
 }
 new ResizeObserver(measure).observe($("#app"));measure();
 function failed(reason){
+  $("#loading").hidden=false;
+  $("#loading").classList.add("error");
   console.warn(String(reason).slice(0,200));
   statusLine.textContent=sk?"Hru sa nepodarilo spustiť. Skontroluj pripojenie a podporu WebGL 2 v prehliadači.":"Could not start. Check your connection and WebGL 2 support.";
   $("progress").hidden=true;again.hidden=false;again.textContent=sk?"Skúsiť znova":"Try again";
@@ -50,10 +84,10 @@ loader.onload=async()=>{
     await createUnityInstance(canvas,{
       dataUrl:"./Browser.data.unityweb",frameworkUrl:"./Browser.framework.js.unityweb",
       codeUrl:"./Browser.wasm.unityweb",streamingAssetsUrl:"StreamingAssets",
-      companyName:"Ivan Beneda",productName:"Tideglass",productVersion:"1.0",
+      companyName:"Ivan Beneda",productName:"Tideglass",productVersion:"1.1.0",
       devicePixelRatio:Math.min(devicePixelRatio||1,2),matchWebGLToCanvasSize:true,
       showBanner:(message,type)=>type==="error"?failed(message):console.warn(message)
-    },p=>$("progress").value=p);
+    },p=>{ $("progress").value=p; });
     if(document.body.dataset.ready!=="error"){$("#loading").hidden=true;document.body.dataset.ready="true";}
     measure();
   }catch(e){failed(e)}

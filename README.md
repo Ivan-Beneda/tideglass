@@ -11,9 +11,11 @@ Rotate the canal islands until the spring reaches every tile in the bay. Twelve 
 ## Try it
 
 - Click or tap a tile to turn it clockwise. The source and fixed tiles stay in place.
-- Move the selection with the arrows and rotate with **Space** or **Enter**. Try **H** for a suggestion, **Z** to undo and **R** to restart.
+- Move the selection with the arrows and rotate with **Space** or **Enter**. Try **H** for a suggestion, **Z** to undo and **R** twice to restart an unfinished puzzle.
 - The first puzzle takes two turns. In the top row, turn the centre tile and then the right corner. Try the next island without a hint.
-- Toggle Slovak and English with the language button. Sound is optional. The header arrows let you pick any level.
+- Toggle Slovak and English with the language button. Sound is optional. Select the island name or press **L** for a map of all twelve puzzles. **Q** and **E** step through neighbouring islands. Switching keeps your current moves and undo history for this session.
+
+[Field guide in Slovak, input map and visual review](docs/ui.md) · [Island chart](docs/chart.webp) · [Mobile play](docs/phone.webp)
 
 ## How it works
 
@@ -35,7 +37,21 @@ unity build . --target StandaloneWindows64 --execute-method TideBuild.Desktop --
 
 With the Unity CLI installed, close the editor before running the build commands. Alternatively choose the two build entries under **Tideglass** in the editor. The web publishing script puts the loader and four generated files into `dist/`. Serve that directory over HTTP. The desktop executable is `Builds/Windows/Tideglass.exe`.
 
-The C# checks cover all twelve levels with 981 assertions, including connectivity, undo, immutable cells and solutions after extra rotations. [Build and lighting notes](BUILD.md) describe the scene and verification.
+The C# checks cover all twelve levels with 1,376 assertions, including connectivity, undo, immutable cells and solutions after extra rotations. [Build and lighting notes](BUILD.md) describe the scene and verification.
+
+With PowerShell 7, run `./Checks/Package.ps1 -Smoke` after the desktop build to package, verify, extract and test the player. The command refuses to overwrite an existing ZIP.
+
+After publishing the local WebGL files, optional browser checks use Node.js 24 and Playwright.
+
+```sh
+cd Web
+npm ci
+npx playwright install chromium
+npm test
+npm start
+```
+
+Open [the local game](http://127.0.0.1:4212/?lang=en). Set `CHANNEL=msedge` to test an installed Edge browser. The browser suite accepts a public portfolio origin in `QA_BASE`. The shipped game has no Node.js runtime dependency.
 
 ## Scope
 
