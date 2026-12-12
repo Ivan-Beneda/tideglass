@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Tideglass · Ivan Beneda</title>
+<link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box}html,body{background:#063947;color:#efffee;margin:0;font:500 16px/1.5 system-ui,sans-serif}
+#app{position:relative;margin:auto;max-width:1700px;aspect-ratio:16/10;max-height:100vh;min-height:320px;overflow:hidden}
+canvas{display:block;width:100%;height:100%;position:absolute;inset:0;outline:0;touch-action:none}
+#loading{position:absolute;inset:0;display:grid;place-content:center;text-align:center;padding:24px;
+background:linear-gradient(180deg,#0d6678,#075367 55%,#063946)}
+[hidden]{display:none!important}
+h1{font-size:clamp(34px,6.8vw,82px);margin:0;line-height:1;font-family:Georgia,serif;font-style:italic;letter-spacing:-.05em}
+p{margin:.65em 0;max-width:32em;color:#d4fcf2}
+progress{width:80%;height:12px;margin:12px auto;accent-color:#ffd373}
+button{color:#143d47;background:#ffd373;font:inherit;border:0;border-radius:6px;min-height:42px}
+@media (max-width:570px) and (orientation:portrait){#app{aspect-ratio:4/5}}
+</style></head>
+<body><main id="app">
+<canvas id="islands" width="1100" height="688" tabindex="0" aria-label="Tideglass"></canvas>
+<section id="loading" role="status"><h1>Tideglass</h1><p id="status"></p><progress value="0" max="1"></progress><button hidden id="again"></button></section>
+</main><script>
+const sk = new URLSearchParams(location.search).get("lang")==="sk";
+document.documentElement.lang=sk?"sk":"en";
+const $=q=>document.querySelector(q);
+const canvas=$("#islands");
+const statusLine=$("#status");
+const again=$("#again");
+let previous=0;
+function measure(){
+  const height=Math.ceil($("#app").getBoundingClientRect().height);
+  if(previous!==height&&window.parent!==window&&height>0) {
+    previous=height; parent.postMessage({kind:"lab-height",value:height},location.origin)
+  }
+}
+new ResizeObserver(measure).observe($("#app"));measure();
+function failed(reason){
+  console.warn(String(reason).slice(0,200));
+  statusLine.textContent=sk?"Hru sa nepodarilo spustiť. Skontroluj pripojenie a podporu WebGL 2 v prehliadači.":"Could not start. Check your connection and WebGL 2 support.";
+  $("progress").hidden=true;again.hidden=false;again.textContent=sk?"Skúsiť znova":"Try again";
+  again.onclick=()=>location.reload();
+  document.body.dataset.ready="error";
+}
+statusLine.textContent=sk?"Pripravujem ostrovy…":"Preparing the islands…";
+const loader=document.createElement("script");loader.src="./Browser.loader.js";
+loader.onerror=()=>failed("loader");
+loader.onload=async()=>{
+  try{
+    await createUnityInstance(canvas,{
+      dataUrl:"./Browser.data.unityweb",frameworkUrl:"./Browser.framework.js.unityweb",
+      codeUrl:"./Browser.wasm.unityweb",streamingAssetsUrl:"StreamingAssets",
+      companyName:"Ivan Beneda",productName:"Tideglass",productVersion:"1.0",
+      devicePixelRatio:Math.min(devicePixelRatio||1,2),matchWebGLToCanvasSize:true,
+      showBanner:(message,type)=>type==="error"?failed(message):console.warn(message)
+    },p=>$("progress").value=p);
+    if(document.body.dataset.ready!=="error"){$("#loading").hidden=true;document.body.dataset.ready="true";}
+    measure();
+  }catch(e){failed(e)}
+};
+canvas.addEventListener("pointerdown",()=>canvas.focus({preventScroll:true}));
+document.body.append(loader);
+</script></body></html>

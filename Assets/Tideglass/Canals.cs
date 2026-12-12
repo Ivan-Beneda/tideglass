@@ -1,0 +1,185 @@
+using System;
+using System.Collections.Generic;
+
+namespace Tideglass
+{
+    // One bit per open port, clockwise from North. The core has no Unity dependencies.
+    public sealed class Canals
+    {
+        public const int LevelCount = 12;
+        public readonly int Size;
+        public readonly int Level;
+        public readonly int[] Ports;
+        public readonly bool[] Wet;
+        public readonly bool[] Fixed;
+        public int Connected { get; private set; }
+        public int Leaks { get; private set; }
+        public int Turns => undo.Count;
+        public bool Solved => Connected == Ports.Length && Leaks == 0;
+        public readonly int Par;
+        private readonly int[] initial, solution;
+        private readonly List<int> undo = new List<int>();
+        private readonly Queue<int> queue = new Queue<int>();
+        private uint seed;
+        private int Random(int n)
+        {
+            seed = unchecked(seed * 1664525u + 1013904223u);
+            return (int)((seed >> 8) % (uint)n);
+        }
+
+        public Canals(int level)
+        {
+            if (level < 0 || level >= LevelCount) throw new ArgumentOutOfRangeException(nameof(level));
+            Level = level;
+            Size = 3 + level / 3;
+            Ports = new int[Size * Size];
+            Wet = new bool[Ports.Length];
+            Fixed = new bool[Ports.Length];
+            seed = (uint)(891 + level * 13493);
+            BuildTree();
+            solution = (int[])Ports.Clone();
+            Fixed[0] = Fixed[Ports.Length - 1] = true;
+            int[] order = new int[Ports.Length - 2];
+            for (int i = 0; i < order.Length; i++) order[i] = i + 1;
+            for (int k = order.Length - 1; k > 0; k--)
+            {
+                int i = Random(k + 1);
+                int temp = order[k]; order[k] = order[i]; order[i] = temp;
+            }
+            int rotations = 0;
+            int scrambled = 0;
+            int goal = level == 0 ? 2 : level == 1 ? 4 : Math.Min(Ports.Length - 2, 4 + level * 3);
+            foreach (int i in order)
+            {
+                if (Ports[i] == 15) { Fixed[i] = true; continue; }
+                if (scrambled >= goal) continue;
+                int period = Period(Ports[i]);
+                int steps = 1 + Random(period - 1);
+                if (level == 0) steps = 1;
+                Ports[i] = Rotate(Ports[i], period - steps);
+                rotations += steps;
+                scrambled++;
+            }
+            Par = rotations;
+            initial = (int[])Ports.Clone();
+            Refill();
+        }
+
+        // Grow a randomized spanning tree by adding exactly one new cell at a time.
+        private void BuildTree()
+        {
+            var fringe = new List<int>();
+            void Expand(int cell)
+            {
+                for (int d = 0; d < 4; d++)
+                {
+                    int next = Neighbour(cell, d);
+                    if (next >= 0 && Ports[next] == 0) fringe.Add(cell * 4 + d);
+                }
+            }
+            Expand(0);
+            while (fringe.Count > 0)
+            {
+                int choice = Random(fringe.Count), edge = fringe[choice];
+                fringe[choice] = fringe[fringe.Count - 1];
+                fringe.RemoveAt(fringe.Count - 1);
+                int cell = edge / 4, dir = edge % 4, next = Neighbour(cell, dir);
+                if (Ports[next] != 0) continue;
+                Ports[cell] |= 1 << dir;
+                Ports[next] |= 1 << ((dir + 2) % 4);
+                Expand(next);
+            }
+        }
+
+        public int Neighbour(int cell, int dir)
+        {
+            switch (dir)
+            {
+                case 0: return cell >= Size ? cell - Size : -1;
+                case 1: return cell % Size + 1 < Size ? cell + 1 : -1;
+                case 2: return cell + Size < Ports.Length ? cell + Size : -1;
+                case 3: return cell % Size != 0 ? cell - 1 : -1;
+                default: return -1;
+            }
+        }
+
+        public static int Period(int p) => p == 15 ? 1 : p == 5 || p == 10 ? 2 : 4;
+        public static int Rotate(int mask, int count) =>
+            ((mask << (count & 3)) | (mask >> (4 - (count & 3)))) & 15;
+
+        public bool CanTurn(int cell) => cell >= 0 && cell < Ports.Length && !Fixed[cell];
+        public bool Turn(int cell)
+        {
+            if (!CanTurn(cell) || Solved) return false;
+            undo.Add(cell);
+            Ports[cell] = Rotate(Ports[cell], 1);
+            Refill();
+            return true;
+        }
+
+        public int Undo()
+        {
+            if (undo.Count == 0) return -1;
+            int cell = undo[undo.Count - 1];
+            undo.RemoveAt(undo.Count - 1);
+            Ports[cell] = Rotate(Ports[cell], 3);
+            Refill();
+            return cell;
+        }
+
+        public void Reset()
+        {
+            Array.Copy(initial, Ports, Ports.Length);
+            undo.Clear();
+            Refill();
+        }
+
+        // Prefer a wrong tile on the frontier, so the hint visibly extends the flow.
+        // Hints use the known construction. They make no shortest-path claim.
+        public int Hint()
+        {
+            if (Solved) return -1;
+            int candidate = -1;
+            for (int i = 0; i < Ports.Length; i++)
+            {
+                if (Ports[i] == solution[i] || Fixed[i]) continue;
+                if (Wet[i]) return i;
+                if (candidate == -1) candidate = i;
+                for (int d = 0; d < 4; d++)
+                {
+                    int j = Neighbour(i, d);
+                    if (j >= 0 && Wet[j] && (Ports[j] & (1 << ((d + 2) % 4))) != 0)
+                        return i;
+                }
+            }
+            return candidate;
+        }
+
+        private void Refill()
+        {
+            Array.Clear(Wet, 0, Wet.Length);
+            Leaks = Connected = 0;
+            Wet[0] = true;
+            queue.Clear();
+            queue.Enqueue(0);
+            while (queue.Count > 0)
+            {
+                int i = queue.Dequeue();
+                Connected++;
+                for (int d = 0; d < 4; d++)
+                {
+                    if ((Ports[i] & (1 << d)) == 0) continue;
+                    int j = Neighbour(i, d);
+                    if (j < 0 || (Ports[j] & (1 << ((d + 2) % 4))) == 0)
+                    {
+                        Leaks++;
+                        continue;
+                    }
+                    if (Wet[j]) continue;
+                    Wet[j] = true;
+                    queue.Enqueue(j);
+                }
+            }
+        }
+    }
+}

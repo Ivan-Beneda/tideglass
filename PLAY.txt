@@ -1,0 +1,16 @@
+Tideglass   /   Ivan Beneda   /   Windows x64
+
+Rozbaľ celý priečinok a spusti Tideglass.exe. Hra funguje bez internetu.
+Kliknutie otočí ostrov. Spoj všetky kanály so zdrojom vody.
+Šípky vyberú ostrov, medzerník alebo Enter ho otočí.
+H ukáže nápovedu, Z vráti ťah, R obnoví úroveň a M prepne zvuk.
+Hore môžeš meniť jazyk a úrovne. Najlepšie výsledky sú uložené v počítači.
+
+Extract the whole folder and start Tideglass.exe. No internet is needed.
+Click to rotate a canal and connect all islands to the spring.
+Arrow keys select, Space or Enter rotates, H gives a hint, Z undoes a move,
+R resets the level and M toggles sound. Change the language or level in the top bar.
+Best move counts are saved locally.
+
+Source and build notes
+https://github.com/Ivan-Beneda/tideglass
