@@ -3,7 +3,7 @@ param([string] $Archive, [switch] $Smoke)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
 $player = Join-Path $root 'Builds/Windows'
-if (!$Archive) { $Archive = Join-Path $root 'Builds/Tideglass-Windows-1.1.0.zip' }
+if (!$Archive) { $Archive = Join-Path $root 'Builds/Tideglass-Windows-1.2.0.zip' }
 $path = [IO.Path]::GetFullPath($Archive)
 if (Test-Path -LiteralPath $path) { throw 'Choose an unused archive path.' }
 $items = @('D3D12', 'MonoBleedingEdge', 'Tideglass_Data', 'Tideglass.exe',
@@ -15,6 +15,19 @@ foreach ($item in $items) {
         $files += Get-ChildItem -LiteralPath $source.FullName -Recurse -File
     } else { $files += $source }
 }
+$assembly = Join-Path $player 'Tideglass_Data/Managed/Assembly-CSharp.dll'
+# A ZIP can leak the build account through CodeView even if it contains no .pdb.
+# Inspect our assembly before opening the destination file.
+$pe = [Reflection.PortableExecutable.PEReader]::new([IO.File]::OpenRead($assembly))
+try {
+    foreach ($record in $pe.ReadDebugDirectory()) {
+        if ($record.Type -ne 'CodeView') { continue }
+        $source = $pe.ReadCodeViewDebugDirectoryData($record).Path
+        if ($source -match '(?i)[a-z]:[\\/]users[\\/]|^/(home|Users)/') {
+            throw 'The assembly contains a personal build directory. Use Checks/Stage.ps1 and rebuild.'
+        }
+    }
+} finally { $pe.Dispose() }
 $hashes = @{}
 $zip = [IO.Compression.ZipFile]::Open($path, [IO.Compression.ZipArchiveMode]::Create)
 try {
@@ -54,7 +67,7 @@ if ($Smoke) {
     if (!$run.WaitForExit(165000)) { throw "Check still active, PID $($run.Id)" }
     if ($run.ExitCode -ne 0) { throw "Player exited $($run.ExitCode)" }
     if (Select-String -LiteralPath $log -Pattern 'Exception:|Assertion failed|GUI Error:') { throw 'Runtime error' }
-    $line = Select-String -LiteralPath $log -SimpleMatch 'Tideglass player check passed levels 12/12'
-    if (!$line) { throw 'Missing 12-level completion marker' }
+    $line = Select-String -LiteralPath $log -SimpleMatch 'Tideglass player check passed levels 24/24'
+    if (!$line) { throw 'Missing 24-level completion marker' }
     Write-Host $line.Line
 }

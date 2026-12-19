@@ -1,4 +1,4 @@
-# Tideglass 1.1 · A field guide to the islands
+# Tideglass 1.2 · A field guide to the islands
 
 [Slovenská hra](https://ivan-beneda.vezen.chatgpt.site/play/tideglass/?lang=sk) · [Play in English](https://ivan-beneda.vezen.chatgpt.site/play/tideglass/?lang=en) · [Windows build](https://github.com/Ivan-Beneda/tideglass/releases/latest)
 
@@ -8,6 +8,8 @@ Začni na Palmovom ostrove. Modrý prameň v rohu zásobuje tri polia z deviatic
 
 Stlač H a otoč zvýraznené pole. Klikni na názov ostrova, v mape vyber dvanásty ostrov a potom sa vráť. Pôvodný ťah aj možnosť vrátiť ho zostali zachované. Hra drží rozpracované úlohy v pamäti do zatvorenia. Lokálne sa ukladá iba osobný rekord na každom ostrove.
 
+V lodnom denníku otvor **Príliv** a zvoľ **Dvojičky**. Ťukni na ktorékoľvek A. Oba kanály sa otočia spolu. Na ďalšej mape vyskúšaj A aj B. Ak sa potrebuješ vrátiť, jediné Z obnoví obidva ostrovy. [Podrobnosti a ukážky](challenges.md)
+
 ![Výber ostrovov s náhľadmi skutočných kanálov](chart.webp)
 
 ## Inputs
@@ -16,6 +18,7 @@ Stlač H a otoč zvýraznené pole. Klikni na názov ostrova, v mape vyber dvan�
 | --- | --- | --- | --- |
 | Select or rotate | Select a tile to turn it | Arrows select, Space or Enter turns | D-pad, south button |
 | Open chart | Island name in the top left | L | Start |
+| Change voyage | Islands or High tide tab | T | Right shoulder |
 | Choose island | Select a chart entry | Arrows and Enter, Q/E cycle during play | D-pad and south button |
 | Close chart | Cross | Escape or L | East button |
 | Suggest a turn | Hint | H | West button |
@@ -44,9 +47,9 @@ The camera and the lighting in [Assets/Scenes/Tideglass.unity](../Assets/Scenes/
 
 ## Verification
 
-Run the commands in [README](../README.md). [Checks/Program.cs](../Checks/Program.cs) checks 1,376 assertions including all layouts, undo stacks, independent boards, invalid indices and reversible chart navigation. [Web/browser.mjs](../Web/browser.mjs) drives the real game through the canvas. Three scenarios cover the two-turn solution, undo, keyboard and pointer selection, a viewport change, touch selection of the last island, a 320 px display and a failed loader with retry. Screenshot checks sample plain panel areas instead of mocking game state. Set CAPTURE to a local folder to save the PNGs.
+Run the commands in [README](../README.md). [Checks/Program.cs](../Checks/Program.cs) checks 15,353 assertions including all layouts, undo stacks, independent boards, invalid indices and reversible chart navigation. [Web/browser.mjs](../Web/browser.mjs) drives the real game through the canvas. Five scenarios cover the two-turn solution, undo, keyboard and pointer selection, a viewport change, touch selection of the last island, a 320 px display, turning a pair from either side, changing voyages, undoing a linked win and a failed loader with retry. Screenshot checks sample plain panel areas instead of mocking game state. Set CAPTURE to a local folder to save the PNGs.
 
-[Checks/Package.ps1](../Checks/Package.ps1) packages the Unity player and verifies each archive member. The smoke check extracts the new archive and starts the unpacked executable with the existing opt-in test flag. The Windows player solved all twelve levels with exit code zero. This exercises the real engine and progression, with no synthetic user records. Unity's build logs included an initial licensing-client diagnostic followed by successful entitlement resolution and completed WebGL and Windows builds. The builds are unsigned.
+[Checks/Package.ps1](../Checks/Package.ps1) packages the Unity player and verifies each archive member. The smoke check extracts the new archive and starts the unpacked executable with the existing opt-in test flag. The Windows player solved all 24 levels with exit code zero. This exercises the real engine and progression, with no synthetic user records. Unity's build logs included an initial licensing-client diagnostic followed by successful entitlement resolution and completed WebGL and Windows builds. The builds are unsigned.
 
 ## Documentation consulted for this version
 

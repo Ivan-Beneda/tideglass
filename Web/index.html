@@ -56,7 +56,7 @@ const $=q=>document.querySelector(q);
 const canvas=$("#islands");
 const statusLine=$("#status");
 const again=$("#again");
-const tip=sk?"Ťukni na kanál alebo ho vyber šípkami a otoč medzerníkom. L otvorí mapu, H poradí, Z vráti ťah.":"Tap a canal or select it with the arrows and press Space. L opens the chart, H suggests a turn and Z undoes it.";
+const tip=sk?"Ťukni na kanál alebo ho vyber šípkami a otoč medzerníkom. L otvorí mapu, T zmení plavbu, H poradí, Z vráti ťah. V Prílive otočíš rovnaké písmená naraz.":"Tap a canal or select it with the arrows and press Space. L opens the chart, T changes voyages, H suggests a turn and Z undoes it. In High tide, matching letters turn together.";
 $("#controls").textContent=tip;
 $("progress").setAttribute("aria-label",sk?"Načítanie hry":"Loading game");
 let previous=0;
@@ -84,7 +84,7 @@ loader.onload=async()=>{
     await createUnityInstance(canvas,{
       dataUrl:"./Browser.data.unityweb",frameworkUrl:"./Browser.framework.js.unityweb",
       codeUrl:"./Browser.wasm.unityweb",streamingAssetsUrl:"StreamingAssets",
-      companyName:"Ivan Beneda",productName:"Tideglass",productVersion:"1.1.0",
+      companyName:"Ivan Beneda",productName:"Tideglass",productVersion:"1.2.0",
       devicePixelRatio:Math.min(devicePixelRatio||1,2),matchWebGLToCanvasSize:true,
       showBanner:(message,type)=>type==="error"?failed(message):console.warn(message)
     },p=>{ $("progress").value=p; });

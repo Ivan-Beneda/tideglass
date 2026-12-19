@@ -24,6 +24,9 @@ namespace Tideglass
         private static readonly string[] Names = { "Palm Key", "Lemon Bay", "Mango Point", "Sea Garden", "White Reef", "Blue Ferry", "Salt Pier", "Sundial", "Coral Reach", "North Star", "Gold Coast", "Tideglass" };
         private static readonly string[] Slovak = { "Palmový ostrov", "Záliv citrónov", "Mangový mys", "Morská záhrada", "Biely útes", "Modrá kompa", "Soľné mólo", "Slnečné hodiny", "Korálový breh", "Polárka", "Zlaté pobrežie", "Tideglass" };
 
+        private static readonly string[] TideNames = { "Twins", "Twin Shoals", "Sand Spit", "White Wake", "Bell Rock", "Fisher's Cove", "Gull Bay", "Nor'easter", "Signal Point", "Wind Rose", "Brass Helm", "High Water" };
+        private static readonly string[] TideSlovak = { "Dvojičky", "Dve plytčiny", "Piesočný cíp", "Biela pena", "Zvonová skala", "Rybárska zátoka", "Záliv čajok", "Severák", "Signálny mys", "Ružica vetrov", "Mosadzné kormidlo", "Veľký príliv" };
+
         void Start()
         {
             view = GetComponent<Camera>();
@@ -37,6 +40,7 @@ namespace Tideglass
             sound.playOnAwake = false;
             click = Tone(560, 805, .13f);
             chord = Tone(440, 880, .57f);
+            voyage.SetPage(Application.absoluteURL.Contains("mode=tide"));
             Begin(0);
 #if UNITY_STANDALONE_WIN && !UNITY_EDITOR
             checking = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-tide-check") >= 0;
@@ -55,9 +59,16 @@ namespace Tideglass
         {
             yield return null;
             int visited = 0;
-            for (int i = 0; i < Canals.LevelCount; ++i)
+            int count = 2 * Canals.LevelCount;
+            for (int n = 0; n < count; ++n)
             {
-                Begin(i);
+                if (n == Canals.LevelCount)
+                {
+                    ShowChart();
+                    SwitchPage(true);
+                }
+                Begin(n % Canals.LevelCount);
+                if (Current.Tide != (n >= Canals.LevelCount)) break;
                 yield return null;
                 for (int k = 0; k < 160 && !Current.Solved; ++k)
                 {
@@ -71,8 +82,8 @@ namespace Tideglass
                 ++visited;
                 yield return null;
             }
-            UnityEngine.Debug.Log("Tideglass player check passed levels " + visited + "/" + Canals.LevelCount);
-            Application.Quit(visited == Canals.LevelCount ? 0 : 1);
+            UnityEngine.Debug.Log("Tideglass player check passed levels " + visited + "/" + count);
+            Application.Quit(visited == count ? 0 : 1);
         }
 #endif
 
@@ -109,8 +120,9 @@ namespace Tideglass
             if (!muted) sound.PlayOneShot(Current.Solved ? chord : click);
             if (Current.Solved)
             {
-                int old = PlayerPrefs.GetInt("best." + Current.Level, int.MaxValue);
-                if (Current.Turns < old) { PlayerPrefs.SetInt("best." + Current.Level, Current.Turns); PlayerPrefs.Save(); }
+                string key = Canals.Record(Current.Level, Current.Tide);
+                int old = PlayerPrefs.GetInt(key, int.MaxValue);
+                if (Current.Turns < old) { PlayerPrefs.SetInt(key, Current.Turns); PlayerPrefs.Save(); }
             }
         }
         public void Undo()
@@ -127,10 +139,19 @@ namespace Tideglass
             confirmReset = false;
             selected = Current.Hint();
             hint = true;
-            Message(T("Otoč zvýraznený ostrov.", "Rotate the highlighted island."));
+            Message(HintText);
         }
         public bool ChartOpen => voyage.ChartOpen;
         public int ChartFocus => voyage.Cursor;
+        public bool TidePage => voyage.TidePage;
+        public void SwitchPage(bool tide)
+        {
+            if (!ChartOpen || tide == TidePage) return;
+            voyage.SetPage(tide);
+            tapArmed = hovering = None;
+            UpdateStamps();
+            if (!muted) sound.PlayOneShot(click, .4f);
+        }
         public void ShowChart()
         {
             voyage.Toggle();
@@ -143,7 +164,7 @@ namespace Tideglass
         public void SailTo(int level)
         {
             if (level < 0 || level >= Canals.LevelCount) return;
-            if (Current.Level == level)
+            if (Current.Level == level && Current.Tide == TidePage)
             {
                 if (ChartOpen) ShowChart();
                 return;
@@ -188,7 +209,7 @@ namespace Tideglass
             else if (selected == -1) SelectCell(1);
             else Turn(selected);
         }
-        const int None = -1, Map = 0, Audio = 1, Lang = 2, Back = 3, Help = 4, Reset = 5, Next = 6, Close = 7, Card = 8, Water = 32;
+        const int None = -1, Map = 0, Audio = 1, Lang = 2, Back = 3, Help = 4, Reset = 5, Next = 6, Close = 7, Card = 8, Calm = 20, Tide = 21, Water = 32;
         int tapArmed = None, hovering = None;
         bool confirmReset;
         float pulseEnd;
@@ -198,13 +219,16 @@ namespace Tideglass
             if (ChartOpen)
             {
                 if (CloseBox.Contains(p)) return Close;
+                if (PageBox(false).Contains(p)) return Calm;
+                if (PageBox(true).Contains(p)) return Tide;
                 for (int i = 0; i < Canals.LevelCount; i++) if (IslandBox(i).Contains(p)) return Card + i;
                 return None;
             }
             for (int id = Map; id <= Reset; ++id) if (KeyBox(id).Contains(p)) return id;
             if (Current.Solved) return NextBox.Contains(p) ? Next : None;
             if (p.y < HeaderY || p.y > H - FooterY || ShowTip && TipBox.Contains(p)) return None;
-            int index = islands.Pick(screen);
+            int index = SignalAt(p);
+            if (index < 0) index = islands.Pick(screen);
             return index < 0 ? None : Water + index;
         }
         bool Enabled(int id) => id switch
@@ -221,6 +245,8 @@ namespace Tideglass
             switch (id)
             {
                 case Map: case Close: ShowChart(); break;
+                case Calm: SwitchPage(false); break;
+                case Tide: SwitchPage(true); break;
                 case Audio: Sound(); break;
                 case Lang: Language(); break;
                 case Back: Undo(); break;
@@ -274,6 +300,11 @@ namespace Tideglass
                 k?.downArrowKey.wasPressedThisFrame == true || g?.dpad.down.wasPressedThisFrame == true ? 2 :
                 k?.leftArrowKey.wasPressedThisFrame == true || g?.dpad.left.wasPressedThisFrame == true ? 3 : -1;
             if (open || close && ChartOpen) ShowChart();
+            else if (k?.tKey.wasPressedThisFrame == true || g?.rightShoulder.wasPressedThisFrame == true)
+            {
+                if (!ChartOpen) ShowChart();
+                SwitchPage(!TidePage);
+            }
             else if (dir >= 0) SelectCell(dir);
             else if (k?.enterKey.wasPressedThisFrame == true || k?.spaceKey.wasPressedThisFrame == true || g?.buttonSouth.wasPressedThisFrame == true)
                 Confirm();
@@ -287,7 +318,8 @@ namespace Tideglass
                 else if (k?.eKey.wasPressedThisFrame == true) SailTo(Current.Level + 1);
                 else if (k?.escapeKey.wasPressedThisFrame == true) { confirmReset = false; tipEnd = 0; }
             }
-            islands.Tick(Time.time, selected);
+            int pointed = hovering >= Water ? hovering - Water : -1;
+            islands.Tick(Time.time, !hint && Current.Partner(pointed) >= 0 ? pointed : selected);
         }
         void OnDestroy()
         {

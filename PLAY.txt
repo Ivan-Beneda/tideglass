@@ -1,4 +1,4 @@
-Tideglass  /  1.1.0  /  Ivan Beneda  /  Windows x64
+Tideglass  /  1.2.0  /  Ivan Beneda  /  Windows x64
 
 Rozbaľ celý priečinok a spusti Tideglass.exe. Hra funguje bez internetu.
 Klikni na ostrov alebo ho vyber šípkami a otoč medzerníkom či Enterom.
@@ -6,6 +6,8 @@ Priveď vodu z modrého prameňa na každý ostrov. Sivé skaly ostanú na miest
 H ukáže nápovedu, Z vráti ťah, M prepína zvuk.
 R obnoví úroveň po druhom stlačení. Dokončenú úroveň obnoví hneď.
 L alebo názov ostrova otvorí mapu. Šípky a Enter vyberajú, Esc ju zavrie.
+Stlač T a vyber si plavbu Príliv. Rovnaké písmená sa otáčajú spolu.
+Na Dvojičkách stačí otočiť jeden z dvoch ostrovov s písmenom A.
 Q a E prepínajú susedné úrovne. Jazyk zmeníš tlačidlom vpravo hore.
 Pri zmene ostrova sa tvoje ťahy zachovajú do vypnutia hry.
 Po zatvorení ostanú v počítači iba najlepšie počty ťahov.
@@ -16,13 +18,16 @@ Connect every canal to the blue spring. Tiles with grey rocks stay put.
 H gives a hint, Z undoes a move, M toggles sound.
 Press R twice to restart a puzzle. A solved puzzle restarts immediately.
 L or the island name opens the chart. Arrows and Enter choose, Esc closes.
+Press T and choose High tide. Matching letters rotate together.
+On Twins, turn either island marked A to restore the flow.
 Q and E switch islands. Change language at the top right.
 Switching islands preserves moves for this session. Only best results persist.
 
 Gamepad / Ovládač
 D-pad selects / výber, South / dole rotates / otočí, West / vľavo gives
 a hint / nápoveda, East / vpravo undoes or closes / späť, North / hore
-resets / reštart, Start opens the chart / mapa.
+resets / reštart, Start opens the chart / mapa,
+RB changes the voyage / prepína plavbu.
 
 Source and build notes
 https://github.com/Ivan-Beneda/tideglass

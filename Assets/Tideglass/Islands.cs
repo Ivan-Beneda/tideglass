@@ -8,9 +8,11 @@ namespace Tideglass
         public const float Spacing = 2.06f;
         readonly Canals board;
         readonly Material mat;
-        readonly Transform root, boat, marker;
+        readonly Transform root, boat, wake, marker, partnerMarker;
+        private readonly Transform[] rays = new Transform[3];
         readonly Transform[] tiles, streams;
-        readonly float[] target;
+        readonly float[] target, fillAt;
+        private bool flowing;
         readonly Camera camera;
         readonly float radius;
         public Islands(Canals board, Material mat, Camera camera)
@@ -19,6 +21,7 @@ namespace Tideglass
             this.mat = mat;
             this.camera = camera;
             radius = board.Size * Spacing * .5f;
+            mat.SetVector("_Reef", new Vector4(radius, board.Tide ? 1 : 0, board.Level, 0));
             root = new GameObject("Tideglass bay").transform;
             camera.orthographic = true;
             camera.transform.rotation = Quaternion.Euler(54f, -22f, 0f);
@@ -48,9 +51,26 @@ namespace Tideglass
                 vessel.Box(0, .29f + i * .093f, .04f + .022f * (9 - i), .038f, .099f, .05f * (9 - i), i == 2 || i == 3 ? 0xff6542 : 0xfff3cf);
             vessel.Box(0, .89f, -.1f, .04f, .095f, .24f, 0xff7840);
             boat = vessel.Make("Sailboat", root, mat);
+            var foam = new CoastMesh();
+            for (int d = -1; d <= 1; d += 2)
+                for (int j = 0; j < 5; j++)
+                    foam.Box(d * (.215f + .076f * j), 0, -.22f * j, .046f - .006f * j, .008f,
+                        .22f - j * .014f, j < 3 ? 0x9fe5db : 0x70cfc9, 0, -d * 18, .66f);
+            wake = foam.Make("Wake", root, mat, false);
+            if (board.Tide)
+            {
+                var school = new CoastMesh();
+                school.Ray();
+                for (int i = 0; i < rays.Length; i++)
+                {
+                    rays[i] = school.Make("Eagle ray " + i, root, mat, false);
+                    rays[i].localScale = Vector3.one * (i == 0 ? .9f : i == 1 ? .55f : .45f);
+                }
+            }
             tiles = new Transform[board.Ports.Length];
             streams = new Transform[tiles.Length];
             target = new float[tiles.Length];
+            fillAt = new float[tiles.Length];
             for (int i = 0; i < tiles.Length; i++) CreateTile(i);
             var frame = new CoastMesh();
             for (int i = 0; i < 4; i++)
@@ -60,7 +80,8 @@ namespace Tideglass
                 frame.Box(a.x, .469f, a.z, 1.98f, .062f, .113f, 0xffe128, 0, i * 90, .58f);
             }
             marker = frame.Make("Selected island", root, mat, false);
-            Refresh();
+            if (board.Tide) partnerMarker = frame.Make("Linked island", root, mat, false);
+            Refresh(true);
         }
         static void Reef(CoastMesh m, float x, float z, float r, bool tower)
         {
@@ -129,14 +150,40 @@ namespace Tideglass
             tiles[i].localPosition = Pos(i);
             streams[i] = wet.Make("Water", tiles[i], mat, false);
         }
-        public void Refresh()
+        // Propagate the visual wave by graph distance. Gameplay never waits
+        // for the wave, so a quick undo cannot leave a dry channel filled.
+        private void Refresh(bool instant)
         {
-            for (int i = 0; i < streams.Length; i++) streams[i].gameObject.SetActive(board.Wet[i]);
+            int front = int.MaxValue;
+            for (int i = 0; i < streams.Length; i++)
+                if (board.Wet[i] && !streams[i].gameObject.activeSelf) front = Mathf.Min(front, board.Depth[i]);
+            flowing = false;
+            for (int i = 0; i < streams.Length; i++)
+            {
+                bool wasWet = streams[i].gameObject.activeSelf;
+                if (instant || !board.Wet[i] || wasWet)
+                {
+                    if (wasWet != board.Wet[i]) streams[i].gameObject.SetActive(board.Wet[i]);
+                    fillAt[i] = 0;
+                    streams[i].localScale = Vector3.one;
+                    continue;
+                }
+                fillAt[i] = Time.time + .04f + Mathf.Min(.41f, .036f * (board.Depth[i] - front));
+                flowing = true;
+            }
         }
         public void Turn(int cell, int sign)
         {
             target[cell] += 90f * sign;
-            Refresh();
+            int other = board.Partner(cell);
+            if (other >= 0) target[other] += 90f * sign;
+            Refresh(false);
+        }
+        public Vector2 SignalPosition(int cell)
+        {
+            // Fixed on the grassy NW corner, away from the centre of a rotating canal.
+            var point = camera.WorldToScreenPoint(Pos(cell) + new Vector3(-.655f, .48f, .625f));
+            return new Vector2(point.x, Screen.height - point.y);
         }
         public int Pick(Vector2 screen)
         {
@@ -152,10 +199,50 @@ namespace Tideglass
             camera.orthographicSize = Mathf.Max(radius * 1.41f + 1.06f, (radius * 1.43f + .59f) / camera.aspect);
             for (int i = 0; i < tiles.Length; i++)
                 tiles[i].localRotation = Quaternion.RotateTowards(tiles[i].localRotation, Quaternion.Euler(0, target[i], 0), 570f * Time.deltaTime);
+            if (flowing)
+            {
+                flowing = false;
+                for (int i = 0; i < streams.Length; i++)
+                {
+                    if (fillAt[i] <= 0) continue;
+                    float progress = Mathf.Clamp01((time - fillAt[i]) / .12f);
+                    if (progress >= 1) fillAt[i] = 0;
+                    else flowing = true;
+                    if (progress <= 0) continue;
+                    if (!streams[i].gameObject.activeSelf) streams[i].gameObject.SetActive(true);
+                    streams[i].localScale = new Vector3(progress, 1, progress);
+                }
+            }
+            if (partnerMarker)
+            {
+                int j = board.Partner(marked);
+                partnerMarker.gameObject.SetActive(j >= 0 && !board.Solved);
+                if (j >= 0) partnerMarker.localPosition = Pos(j) + Vector3.up * (.14f + .065f * Mathf.Sin(5 * time));
+            }
             marker.gameObject.SetActive(marked >= 0 && !board.Solved);
             if (marked >= 0) marker.localPosition = Pos(marked) + Vector3.up * (.14f + .065f * Mathf.Sin(5 * time));
-            boat.localPosition = new Vector3(radius + 1.37f + .5f * Mathf.Sin(time * .27f), -.277f + .035f * Mathf.Sin(time * 1.6f), radius * .89f + .48f * Mathf.Cos(time * .36f));
-            boat.localRotation = Quaternion.Euler(3 * Mathf.Cos(time * 1.4f), 26 + time * 8, 5 * Mathf.Sin(time * 2));
+            float t = time * .24f;
+            float yaw = Mathf.Atan2(-.64f * Mathf.Sin(t), .9f * Mathf.Cos(t)) * Mathf.Rad2Deg;
+            boat.localPosition = new Vector3(radius + 1.57f + .64f * Mathf.Cos(t),
+                -.264f + .029f * Mathf.Sin(time * 1.6f), radius * .70f + .9f * Mathf.Sin(t));
+            boat.localRotation = Quaternion.Euler(3 * Mathf.Cos(time * 1.4f), yaw, 5 * Mathf.Sin(time * 2));
+            wake.localPosition = new Vector3(boat.localPosition.x, -.357f, boat.localPosition.z);
+            wake.localRotation = Quaternion.Euler(0, yaw, 0);
+            wake.localScale = new Vector3(1 + .09f * Mathf.Sin(time * 1.2f), 1, .95f + .13f * Mathf.Cos(time * 2));
+            if (board.Tide)
+            {
+                // Three trajectories are tangent to an ellipse below the south coast.
+                for (int i = 0; i < rays.Length; i++)
+                {
+                    float a = time * .122f + .4f - .28f * i + board.Level * .24f;
+                    float x = radius * 1.05f + (i == 1 ? .35f : 0);
+                    float z = .5f + .1f * i;
+                    rays[i].localPosition = new Vector3(x * Mathf.Sin(a), -.369f,
+                        -radius - 1.76f + z * Mathf.Cos(a) + (i == 1 ? .42f : i == 2 ? -.38f : 0));
+                    rays[i].localRotation = Quaternion.Euler(0,
+                        Mathf.Atan2(x * Mathf.Cos(a), -z * Mathf.Sin(a)) * Mathf.Rad2Deg, 0);
+                }
+            }
         }
         public void Dispose()
         {

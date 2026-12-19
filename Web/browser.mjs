@@ -111,7 +111,7 @@ async function appearance(play, options = {}) {
       await p.waitForTimeout(400);
     };
     if (!options.fail) {
-      await p.goto(url + '?lang=' + (options.lang || 'sk'));
+      await p.goto(url + '?lang=' + (options.lang || 'sk') + (options.tide ? '&mode=tide' : ''));
       await p.locator('body[data-ready=true]').waitFor();
       const s = await until('first island', (v) => v.amber(v.heading), options.name);
       assert.equal(await p.locator('html').getAttribute('lang'), options.lang || 'sk');
@@ -195,6 +195,64 @@ test('Phone layout and direct selection of the last island by touch', () =>
       assert.ok(tiny.amber(tiny.heading));
     },
     { width: 390, touch: true, name: 'phone', lang: 'en' }
+  ));
+
+test('High tide, turning both linked islands, undo, switching voyages and keeping history', () =>
+  appearance(
+    async ({ s, key, until, screenshot }) => {
+      await key('h');
+      await until('two markers', (v) => v.amber(v.dock), 'linked-hint');
+      await key('Enter');
+      await until('paired one-turn solution', (v) => v.amber(v.next), 'linked-win');
+      await key('z');
+      await until('reverse the pair', (v) => !v.amber(v.next) && v.amber(v.heading));
+      await key('e');
+      await key('h');
+      await key('Enter');
+      await until('second board needs two turns', (v) => !v.amber(v.next) && v.navy(v.dock));
+      await key('t');
+      await until('chart on other voyage', (v) => v.navy(v.chartPixel) && !v.amber(v.heading));
+      await key('Enter');
+      await until('original voyage', (v) => v.amber(v.heading));
+      await key('t');
+      await until('changed chart', (v) => !v.amber(v.heading) && v.navy(v.chartPixel), 'linked-chart');
+      await key('Enter');
+      await until('resumed', (v) => v.amber(v.heading));
+      await key('h');
+      await key('Enter');
+      await until('second board kept first turn', (v) => v.amber(v.next));
+      await key('Enter');
+      await until('third board', (v) => !v.amber(v.next) && v.amber(v.heading));
+      await screenshot('linked-third');
+      assert.ok(s.w > s.h);
+    },
+    { tide: true, name: 'linked', width: 1440, height: 920 }
+  ));
+
+test('Touch voyage tab, pick first island and tap its right-hand partner', () =>
+  appearance(
+    async ({ s, tap, until, screenshot }) => {
+      await tap(69 * s.scale, 29 * s.scale);
+      await until('chart', (v) => !v.amber(v.heading) && v.navy(v.chartPixel));
+      const h = Math.min(716, s.h / s.scale - 18);
+      const top = (s.h - h * s.scale) / 2;
+      await tap(s.w * 0.6, top + 36 * s.scale);
+      await screenshot('linked-portrait');
+      await tap(s.w * 0.25, top + (76 + (h - 111) / 12) * s.scale);
+      await until('Twins', (v) => v.amber(v.heading), 'linked-phone');
+      // Orthographic +54 degree pitch and -22 yaw. Hit the channel on tile 2.
+      const k = 3 * 2.06 * 0.5;
+      const ortho = Math.max(k * 1.41 + 1.06, (k * 1.43 + 0.59) * s.h / s.w);
+      const pixel = s.h / (ortho * 2);
+      const angle = 22 * Math.PI / 180;
+      const pitch = 54 * Math.PI / 180;
+      await tap(
+        s.w / 2 + pixel * 2.06 * (Math.cos(angle) + Math.sin(angle)),
+        s.h / 2 - pixel * (2.06 * (Math.cos(angle) - Math.sin(angle)) * Math.sin(pitch) + .13 * Math.cos(pitch))
+      );
+      await until('a single touch turns both', (v) => v.amber(v.next), 'linked-phone-win');
+    },
+    { width: 390, height: 804, touch: true, lang: 'en' }
   ));
 
 test('Recoverable loader failure with an accessible retry', () =>

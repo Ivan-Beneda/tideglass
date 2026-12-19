@@ -9,6 +9,13 @@ namespace Tideglass
         public const int LevelCount = 12;
         public readonly int Size;
         public readonly int Level;
+        public readonly bool Tide;
+        public readonly int[] Depth;
+        public int Pairs { get; private set; }
+        private readonly int[] partners, signals;
+        public int Partner(int i) => CanTurn(i) ? partners[i] : -1;
+        public int Signal(int i) => CanTurn(i) ? signals[i] : 0;
+        public static string Record(int level, bool tide) => (tide ? "best.tide." : "best.") + level;
         public readonly int[] Ports;
         public readonly bool[] Wet;
         public readonly bool[] Fixed;
@@ -27,15 +34,20 @@ namespace Tideglass
             return (int)((seed >> 8) % (uint)n);
         }
 
-        public Canals(int level)
+        public Canals(int level, bool tide = false)
         {
             if (level < 0 || level >= LevelCount) throw new ArgumentOutOfRangeException(nameof(level));
             Level = level;
+            Tide = tide;
             Size = 3 + level / 3;
             Ports = new int[Size * Size];
             Wet = new bool[Ports.Length];
             Fixed = new bool[Ports.Length];
-            seed = (uint)(891 + level * 13493);
+            partners = new int[Ports.Length];
+            signals = new int[Ports.Length];
+            Depth = new int[Ports.Length];
+            for (int i = 0; i < partners.Length; i++) partners[i] = -1;
+            seed = (uint)((tide ? 49009 : 891) + level * 13493);
             BuildTree();
             solution = (int[])Ports.Clone();
             Fixed[0] = Fixed[Ports.Length - 1] = true;
@@ -46,23 +58,65 @@ namespace Tideglass
                 int i = Random(k + 1);
                 int temp = order[k]; order[k] = order[i]; order[i] = temp;
             }
+            foreach (int i in order) if (Ports[i] == 15) Fixed[i] = true;
+            if (tide) LinkChannels(order);
             int rotations = 0;
             int scrambled = 0;
             int goal = level == 0 ? 2 : level == 1 ? 4 : Math.Min(Ports.Length - 2, 4 + level * 3);
+            if (tide)
+            {
+                // In the first two bays the only wrong tiles are doublets.
+                // Keep each pair together and place them first in a stable order.
+                goal = level < 2 ? Pairs : goal;
+                int[] grouped = new int[order.Length];
+                int offset = 0;
+                foreach (int i in order) if (signals[i] != 0) grouped[offset++] = i;
+                foreach (int i in order) if (signals[i] == 0) grouped[offset++] = i;
+                order = grouped;
+            }
             foreach (int i in order)
             {
-                if (Ports[i] == 15) { Fixed[i] = true; continue; }
-                if (scrambled >= goal) continue;
+                if (Fixed[i] || (partners[i] >= 0 && partners[i] < i) || scrambled >= goal) continue;
                 int period = Period(Ports[i]);
                 int steps = 1 + Random(period - 1);
-                if (level == 0) steps = 1;
-                Ports[i] = Rotate(Ports[i], period - steps);
+                if (level == 0 || (tide && level == 1)) steps = 1;
+                Spin(i, period - steps);
                 rotations += steps;
                 scrambled++;
             }
             Par = rotations;
             initial = (int[])Ports.Clone();
             Refill();
+        }
+
+        // A signal connects two islands with the same rotational period.
+        // Prefer well-separated partners so the action is easy to notice.
+        private void LinkChannels(int[] order)
+        {
+            int target = Math.Min(4, 1 + (Level + 2) / 3);
+            foreach (int i in order)
+            {
+                if (Pairs >= target) break;
+                if (Fixed[i] || partners[i] >= 0) continue;
+                int second = -1, distance = 0;
+                foreach (int j in order)
+                {
+                    if (i == j || Fixed[j] || partners[j] >= 0 || Period(Ports[i]) != Period(Ports[j])) continue;
+                    int d = Math.Abs(i / Size - j / Size) + Math.Abs(i % Size - j % Size);
+                    if (d > distance) { distance = d; second = j; }
+                }
+                if (second < 0) continue;
+                partners[i] = second;
+                partners[second] = i;
+                signals[i] = signals[second] = ++Pairs;
+            }
+        }
+
+        private void Spin(int i, int steps)
+        {
+            Ports[i] = Rotate(Ports[i], steps);
+            int j = partners[i];
+            if (j >= 0) Ports[j] = Rotate(Ports[j], steps);
         }
 
         // Grow a randomized spanning tree by adding exactly one new cell at a time.
@@ -112,7 +166,7 @@ namespace Tideglass
         {
             if (!CanTurn(cell) || Solved) return false;
             undo.Add(cell);
-            Ports[cell] = Rotate(Ports[cell], 1);
+            Spin(cell, 1);
             Refill();
             return true;
         }
@@ -122,7 +176,7 @@ namespace Tideglass
             if (undo.Count == 0) return -1;
             int cell = undo[undo.Count - 1];
             undo.RemoveAt(undo.Count - 1);
-            Ports[cell] = Rotate(Ports[cell], 3);
+            Spin(cell, 3);
             Refill();
             return cell;
         }
@@ -160,6 +214,7 @@ namespace Tideglass
             Array.Clear(Wet, 0, Wet.Length);
             Leaks = Connected = 0;
             Wet[0] = true;
+            for (int i = 1; i < Depth.Length; i++) Depth[i] = -1;
             queue.Clear();
             queue.Enqueue(0);
             while (queue.Count > 0)
@@ -177,6 +232,7 @@ namespace Tideglass
                     }
                     if (Wet[j]) continue;
                     Wet[j] = true;
+                    Depth[j] = Depth[i] + 1;
                     queue.Enqueue(j);
                 }
             }

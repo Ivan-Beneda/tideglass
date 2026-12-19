@@ -6,16 +6,22 @@ namespace Tideglass
     // a visited island must preserve its current orientation and undo stack.
     public sealed class Voyage
     {
-        private readonly Canals[] islands = new Canals[Canals.LevelCount];
+        private readonly Canals[,] islands = new Canals[2, Canals.LevelCount];
+        public bool TidePage { get; private set; }
+        public void SetPage(bool tide)
+        {
+            if (ChartOpen || Active == null) TidePage = tide;
+        }
         public Canals Active { get; private set; }
         public bool ChartOpen { get; private set; }
         public int Cursor { get; private set; }
-        public Canals Peek(int index) => index >= 0 && index < islands.Length ? islands[index] : null;
+        public Canals Peek(int index) => index >= 0 && index < Canals.LevelCount ? islands[TidePage ? 1 : 0, index] : null;
         public Canals Visit(int level, bool reset = false)
         {
-            if (level < 0 || level >= islands.Length) throw new ArgumentOutOfRangeException(nameof(level));
-            if (reset || islands[level] == null) islands[level] = new Canals(level);
-            Active = islands[level];
+            if (level < 0 || level >= Canals.LevelCount) throw new ArgumentOutOfRangeException(nameof(level));
+            int page = TidePage ? 1 : 0;
+            if (reset || islands[page, level] == null) islands[page, level] = new Canals(level, TidePage);
+            Active = islands[page, level];
             Cursor = level;
             ChartOpen = false;
             return Active;
@@ -23,6 +29,7 @@ namespace Tideglass
         public void Toggle()
         {
             if (Active == null) return;
+            TidePage = Active.Tide;
             Cursor = Active.Level;
             ChartOpen = !ChartOpen;
         }
@@ -38,7 +45,7 @@ namespace Tideglass
                 3 when x > 0 => Cursor - 1,
                 _ => Cursor
             };
-            if (next >= 0 && next < islands.Length) Cursor = next;
+            if (next >= 0 && next < Canals.LevelCount) Cursor = next;
         }
     }
 }

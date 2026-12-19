@@ -96,6 +96,30 @@ namespace Tideglass
             Cone(x, y + 1.35f * size, z, .28f * size, .02f * size, .22f * size, 0xd94733);
             Box(x, y + .31f * size, z - .29f * size, .15f * size, .31f * size, .05f * size, 0x214052);
         }
+        // One small ray in the plane of the lagoon. The leading edge flexes
+        // ahead of the tips, and nested triangles define the dorsal markings.
+        public void Ray()
+        {
+            Vector3 V(float x, float z, float layer = 0) => new Vector3(x, layer * .006f, z);
+            var body = Paint(0x086d7f, .05f);
+            var stripe = Paint(0x138195, .05f);
+            for (int d = -1; d <= 1; d += 2)
+            {
+                var brow = V(d * .14f, .38f);
+                var cheek = V(d * .26f, .28f);
+                var wing = V(d * .71f, .14f);
+                var tip = V(d * .99f, -.08f);
+                var heel = V(d * .32f, -.16f);
+                var basePoint = V(d * .11f, -.35f);
+                Quad(V(0, .35f), brow, cheek, V(0, 0), body);
+                Quad(V(0, 0), cheek, heel, basePoint, body);
+                Quad(cheek, wing, tip, heel, body);
+                Triangle(V(0, -.42f), V(0, 0), basePoint, body);
+                Triangle(brow, V(d * .12f, .48f), V(d * .22f, .29f), body);
+                Triangle(V(d * .13f, .22f, 1), V(d * .76f, .08f, 1), V(d * .23f, .04f, 1), stripe);
+            }
+            Triangle(V(-.06f, -.26f), V(.06f, -.26f), V(0, -1.02f), body);
+        }
         public Transform Make(string name, Transform parent, Material material, bool cast = true)
         {
             var go = new GameObject(name);

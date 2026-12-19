@@ -1,10 +1,12 @@
 # Tideglass
 
-Rotate the canal islands until the spring reaches every tile in the bay. Twelve seeded puzzles progress from a 3 × 3 inlet to a 6 × 6 archipelago. The same C# game runs on Windows and the web.
+Rotate the canal islands until the spring reaches every tile in the bay. Two voyages lead from a 3 × 3 inlet to a 6 × 6 archipelago. Each chart has twelve puzzles. On High tide, islands with the same letter turn together. The same C# game runs on Windows and the web.
 
 [Open the demo](https://ivan-beneda.vezen.chatgpt.site/?p=tideglass&lang=en) · [Slovenská verzia](https://ivan-beneda.vezen.chatgpt.site/?p=tideglass) · [Portfolio source](https://github.com/Ivan-Beneda/portfolio)
 
 ![A 3D water-routing puzzle for the web and Windows in Unity 6](docs/preview.webp)
+
+[Play High tide](https://ivan-beneda.vezen.chatgpt.site/play/tideglass/?lang=en&mode=tide) · [Príliv po slovensky](https://ivan-beneda.vezen.chatgpt.site/play/tideglass/?lang=sk&mode=tide) · [Mechanics and playtest notes](docs/challenges.md)
 
 [Download the Windows x64 build](https://github.com/Ivan-Beneda/tideglass/releases/latest) and extract the complete ZIP before starting `Tideglass.exe`.
 
@@ -13,9 +15,9 @@ Rotate the canal islands until the spring reaches every tile in the bay. Twelve 
 - Click or tap a tile to turn it clockwise. The source and fixed tiles stay in place.
 - Move the selection with the arrows and rotate with **Space** or **Enter**. Try **H** for a suggestion, **Z** to undo and **R** twice to restart an unfinished puzzle.
 - The first puzzle takes two turns. In the top row, turn the centre tile and then the right corner. Try the next island without a hint.
-- Toggle Slovak and English with the language button. Sound is optional. Select the island name or press **L** for a map of all twelve puzzles. **Q** and **E** step through neighbouring islands. Switching keeps your current moves and undo history for this session.
+- Toggle Slovak and English with the language button. Sound is optional. Select the island name or press **L** for the ship’s log. **T** switches voyages and **Enter** opens the selected bay. Start High tide with Twins and turn either letter A. **Q** and **E** step through neighbouring islands. Switching keeps your current moves and undo history for this session.
 
-[Field guide in Slovak, input map and visual review](docs/ui.md) · [Island chart](docs/chart.webp) · [Mobile play](docs/phone.webp)
+[Field guide in Slovak, input map and visual review](docs/ui.md) · [Island chart](docs/chart.webp) · [Mobile play](docs/phone.webp) · [High tide](docs/voyages.webp)
 
 ## How it works
 
@@ -37,9 +39,9 @@ unity build . --target StandaloneWindows64 --execute-method TideBuild.Desktop --
 
 With the Unity CLI installed, close the editor before running the build commands. Alternatively choose the two build entries under **Tideglass** in the editor. The web publishing script puts the loader and four generated files into `dist/`. Serve that directory over HTTP. The desktop executable is `Builds/Windows/Tideglass.exe`.
 
-The C# checks cover all twelve levels with 1,376 assertions, including connectivity, undo, immutable cells and solutions after extra rotations. [Build and lighting notes](BUILD.md) describe the scene and verification.
+The C# checks cover all 24 levels with 15,353 assertions, including connectivity, undo, immutable cells and solutions after extra rotations. [Build and lighting notes](BUILD.md) describe the scene and verification.
 
-With PowerShell 7, run `./Checks/Package.ps1 -Smoke` after the desktop build to package, verify, extract and test the player. The command refuses to overwrite an existing ZIP.
+For a Windows release, [stage a clean build with PowerShell 7](BUILD.md#preparing-a-windows-release) and run `./Checks/Package.ps1 -Smoke` in the staged project. The command checks the diagnostic path and every archive entry, extracts the game and runs the player checks. It refuses to overwrite an existing ZIP.
 
 After publishing the local WebGL files, optional browser checks use Node.js 24 and Playwright.
 
