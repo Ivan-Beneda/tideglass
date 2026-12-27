@@ -6,10 +6,14 @@ namespace Tideglass
     public sealed class Islands
     {
         public const float Spacing = 2.06f;
-        readonly Canals board;
+        Canals board;
         readonly Material mat;
         readonly Transform root, boat, wake, marker, partnerMarker;
         readonly Transform wheel;
+        private readonly Transform[] contacts = new Transform[4];
+        private readonly Transform[] dials;
+        private Transform lily, bud;
+        private float growth;
         private readonly Transform[] pennants = new Transform[4];
         public void SetPennants(int raised)
         {
@@ -29,13 +33,13 @@ namespace Tideglass
         public void SetView(bool top)
         {
             overhead = top;
-            camera.transform.rotation = top ? Quaternion.Euler(86f, 0, 0) : Quaternion.Euler(54f, -22f, 0);
+            camera.transform.rotation = top ? Quaternion.Euler(86f, 0, 0) : Quaternion.Euler(57f, -17f, 0);
             camera.transform.position = Vector3.up * .27f - camera.transform.forward * 34;
         }
         public void SetStill(bool value)
         {
             still = value;
-            mat.SetVector("_Reef", new Vector4(radius, board.Tide ? 1 : board.Keepers ? .38f : 0, board.Level, value ? 1 : 0));
+            mat.SetVector("_Reef", new Vector4(radius, (int)board.Chart, board.Level, value ? 1 : 0));
             if (value) Refresh(true);
         }
         private bool flowing;
@@ -56,14 +60,8 @@ namespace Tideglass
             sea.Make("Lagoon", root, mat, false);
             var cliffs = new CoastMesh();
             float k = radius;
-            Reef(cliffs, -k - 2.25f, 1.05f * k, 1.22f, false);
-            Reef(cliffs, k + 2.55f, -k * .68f, 1.32f, true);
-            Reef(cliffs, k + 2.9f, k + 2.2f, .74f, false);
+            cliffs.HarbourGarden(radius, board.Chart, board.Level);
             float millX = -k - 2.01f, millZ = -k - 1.47f;
-            cliffs.Cone(millX, -.74f, millZ, .99f, .726f, .826f, 0xd69555, 11);
-            cliffs.Cone(millX, .079f, millZ, .74f, .63f, .12f, 0xffdc93, 10);
-            cliffs.Mill(millX, millZ);
-            cliffs.Quay(-k - 2.15f, k * 1.05f - .95f);
             var mill = new CoastMesh(); mill.Wheel();
             wheel = mill.Make("Tide wheel", root, mat);
             wheel.localPosition = new Vector3(millX, .179f, millZ - .776f);
@@ -72,13 +70,6 @@ namespace Tideglass
             {
                 gulls[j] = seabird.Make("Tern " + (j + 1), root, mat, false);
                 gulls[j].localScale = Vector3.one * (j == 0 ? .78f : j == 1 ? .57f : .45f);
-            }
-            for (int i = 0; i < 42; i++)
-            {
-                float a = i * 2.39996f, r = radius * 1.52f + 1.6f + Mathf.Sin(i * .51f) * .7f;
-                float x = Mathf.Cos(a) * r, z = Mathf.Sin(a) * r * .9f;
-                if (Mathf.Abs(x) < k + .55f && Mathf.Abs(z) < k + .55f) continue;
-                cliffs.Cone(x, -.45f, z, .13f + .09f * (i % 4), .072f, .21f + .05f * (i % 6), i % 2 == 0 ? 0xc38d5a : 0x96a2a3, 5);
             }
             if (board.Keepers)
             {
@@ -93,7 +84,7 @@ namespace Tideglass
                     pennants[n].gameObject.SetActive(false);
                 }
             }
-            cliffs.Make("Palms, sand and watchtower", root, mat);
+            cliffs.Make("The glazed terraces", root, mat);
             var vessel = new CoastMesh();
             vessel.Cutter();
             boat = vessel.Make("Two-sail cutter", root, mat);
@@ -114,6 +105,7 @@ namespace Tideglass
                 }
             }
             tiles = new Transform[board.Ports.Length];
+            dials = new Transform[tiles.Length];
             streams = new Transform[tiles.Length];
             target = new float[tiles.Length];
             angle = new float[tiles.Length];
@@ -121,27 +113,19 @@ namespace Tideglass
             lanterns = new Transform[tiles.Length];
             fillAt = new float[tiles.Length];
             for (int i = 0; i < tiles.Length; i++) CreateTile(i);
-            var frame = new CoastMesh();
-            for (int i = 0; i < 4; i++)
-            {
-                var a = Quaternion.Euler(0, i * 90, 0) * Vector3.forward * .93f;
-                frame.Box(a.x, .411f, a.z, 1.99f, .072f, .165f, 0x85421a, 0, i * 90, .58f);
-                frame.Box(a.x, .469f, a.z, 1.98f, .062f, .113f, 0xffe128, 0, i * 90, .58f);
-            }
+            var frame = new CoastMesh(); frame.Selection(false);
             marker = frame.Make("Selected island", root, mat, false);
-            if (board.Pairs > 0) partnerMarker = frame.Make("Linked island", root, mat, false);
+            var neighbour = new CoastMesh(); neighbour.Selection(true);
+            if (board.Pairs > 0) partnerMarker = neighbour.Make("Linked island", root, mat, false);
+            if (board.Gardens)
+            {
+                for (int d = 0; d < 4; ++d)
+                    contacts[d] = neighbour.Make("Gear contact " + (d+1), root, mat, false);
+            }
             Refresh(true);
+            Tick(Time.time,-1);
         }
-        static void Reef(CoastMesh m, float x, float z, float r, bool tower)
-        {
-            m.Cone(x, -.65f, z, 1.35f * r, .96f * r, .66f, 0xebbb76, 11);
-            m.Cone(x, -.03f, z, 1.02f * r, .9f * r, .11f, 0xffd88f, 11);
-            m.Cone(x, .065f, z, .72f * r, .59f * r, .11f, 0x83ba40, 10);
-            if (tower) m.Lighthouse(x, .16f, z, 1.28f * r);
-            else { m.Palm(x, .17f, z, 1.53f * r); m.Palm(x - .4f * r, .11f, z - .22f * r, .91f * r); }
-            m.Palm(x + .49f * r, .115f, z + .22f * r, .92f * r);
-            for (int i = 0; i < 5; i++) m.Cone(x + .3f * i * r - .6f * r, .03f, z - .62f * r, .13f * r, .08f * r, .13f + .08f * (i % 3), 0xba8357, 6);
-        }
+
         Vector3 Pos(int cell)
         {
             float mid = (board.Size - 1) * .5f;
@@ -150,69 +134,62 @@ namespace Tideglass
         void CreateTile(int i)
         {
             var deck = new CoastMesh();
-            deck.Box(0, -.16f, 0, 1.96f, .66f, 1.96f, 0xb27047, .18f);
-            deck.Box(0, .1f, 0, 1.99f, .21f, 1.99f, 0xe29d5e, .15f);
-            deck.Box(0, .224f, 0, 1.99f, .184f, 1.99f, 0xffda8b, .13f);
-            int grass = board.Keepers ? i % 3 == 0 ? 0x79b578 : 0x60b47b : i % 3 == 0 ? 0x9aca49 : 0x88bf44;
-            deck.Box(0, .32f, 0, 1.92f, .075f, 1.92f, grass, .11f);
             var wet = new CoastMesh();
-            deck.Box(0, .38f, 0, .63f, .109f, .63f, 0x7f522d, .07f);
-            deck.Box(0, .434f, 0, .47f, .017f, .47f, 0x493935);
-            wet.Box(0, .453f, 0, .464f, .03f, .464f, 0x00d7f0, 0, 0, .5f);
-            int ports = board.Ports[i];
+            bool anchored = board.Fixed[i] && (!board.Gardens || board.Driver(i) < 0);
+            int tint = board.Gardens ? 0x167978 : board.Keepers ? 0x1e5191 : board.Tide ? 0x2867ac : 0x187b9a;
+            deck.Plinth(anchored,tint);
+            deck.Carve(wet,board.Ports[i],tint);
             for (int d = 0; d < 4; d++)
             {
-                Quaternion q = Quaternion.Euler(0, 90 * d, 0);
-                if ((ports & (1 << d)) != 0)
-                {
-                    Vector3 a = q * Vector3.forward * .62f;
-                    deck.Box(a.x, .395f, a.z, .6f, .09f, .765f, 0x895739, 0, 90 * d);
-                    deck.Box(a.x, .441f, a.z, .47f, .012f, .808f, 0x493935, 0, 90 * d);
-                    wet.Box(a.x, .453f, a.z, .46f, .03f, .812f, 0x05d9f6, 0, 90 * d, .6f);
-                    for (int j = 0; j < 2; j++)
-                    {
-                        Vector3 b = a + q * Vector3.right * (.276f * (2 * j - 1));
-                        deck.Box(b.x, .456f, b.z, .095f, .075f, .781f, 0xf6c57f, .017f, 90 * d);
-                    }
-                }
-                else
-                {
-                    Vector3 end = q * Vector3.forward * .268f;
-                    deck.Box(end.x, .462f, end.z, .6f, .09f, .099f, 0xe5ae65, 0, 90 * d);
-                }
-                Vector3 corner = q * new Vector3(.66f, .355f, .66f);
+                var corner = Quaternion.Euler(0,90*d,0) * new Vector3(.641f,.37f,.641f);
                 if (board.Keepers && board.Inlet[i] == 1 << d) deck.Sluice(d);
                 if (d == 3 && (board.Keepers ? board.Spring[i] != 0 : i == 0))
                 {
-                    deck.Cone(corner.x, .35f, corner.z, .29f, .22f, .13f, 0x496a6d);
-                    int colour = board.Keepers && board.Spring[i] == Canals.Sun ? 0xff9519 : 0x07bddd;
-                    deck.Cone(corner.x, .48f, corner.z, .22f, .16f, .32f, colour);
-                    deck.Cone(corner.x, .8f, corner.z, .17f, .01f, .25f, 0xc0ffff);
+                    bool solar = board.Keepers && board.Spring[i] == Canals.Sun;
+                    deck.Source(corner,solar ? 0xff9519 : 0x07bddd);
                 }
                 else if (d == 1 && (board.Keepers ? board.Beacon[i] != 0 : i == tiles.Length - 1))
                 {
-                    bool solar = board.Keepers && board.Beacon[i] == Canals.Sun;
-                    deck.Lighthouse(corner.x, .35f, corner.z, .72f,
-                        board.Keepers ? solar ? 0xf98b21 : 0x178bb3 : 0xe5472f);
-                    var lamp = new CoastMesh();
-                    lamp.Cone(corner.x, 1.456f, corner.z, .11f, .036f, .195f, solar ? 0xffb93a : 0x73fafb, 8);
-                    lamp.Cone(corner.x, 1.635f, corner.z, .053f, .019f, .06f, 0xfffdd8, 8);
-                    lanterns[i] = lamp.Make("Beacon", root, mat, false);
-                    lanterns[i].localPosition = Pos(i);
+                    if (board.Gardens)
+                    {
+                        deck.Cone(corner.x,.37f,corner.z,.301f,.261f,.083f,0x195d70,18);
+                        deck.Cone(corner.x,.452f,corner.z,.261f,.294f,.046f,0xf5b84f,18);
+                        var bloom = new CoastMesh();
+                        bloom.WaterLily(board.Level);
+                        lily = bloom.Make("Lotus",root,mat);
+                        lily.localPosition = Pos(i)+corner+Vector3.up*.121f;
+                        var seed = new CoastMesh();
+                        seed.Cone(0,0,0,.098f,.14f,.138f,0x377c67);
+                        seed.Cone(0,.138f,0,.14f,.035f,.138f,0xe87692);
+                        bud = seed.Make("Lotus bud",root,mat);
+                        bud.localPosition = lily.localPosition;
+                    }
+                    else
+                    {
+                        bool solar = board.Keepers && board.Beacon[i] == Canals.Sun;
+                        deck.Lighthouse(corner.x,.37f,corner.z,.72f,
+                            board.Keepers ? solar ? 0xf98b21 : 0x178bb3 : 0xe5472f);
+                        var lamp = new CoastMesh();
+                        lamp.Cone(corner.x,1.479f,corner.z,.11f,.036f,.195f,solar ? 0xffb93a : 0x73fafb,8);
+                        lamp.Cone(corner.x,1.658f,corner.z,.053f,.019f,.06f,0xfffdd8,8);
+                        lanterns[i] = lamp.Make("Beacon",root,mat,false);
+                        lanterns[i].localPosition = Pos(i);
+                    }
                 }
-                else if (board.Fixed[i]) deck.Cone(corner.x, .348f, corner.z, .105f, .084f, .09f, 0x657077, 6);
-                else if ((i * 3 + d) % 7 == 0) deck.Palm(corner.x, .353f, corner.z, .52f);
-                else
-                {
-                    deck.Cone(corner.x, .355f, corner.z, .143f, .09f, .095f, 0x4ea042, 6);
-                    if ((i + d) % 4 == 0) deck.Cone(corner.x - .09f, .39f, corner.z, .06f, .045f, .084f, 0xff9f30, 6);
-                }
+                else deck.Sprig(d,i+d+board.Level,anchored,tint);
             }
             tiles[i] = deck.Make("Canal " + (i + 1), root, mat);
             tiles[i].localPosition = Pos(i);
             streams[i] = wet.Make("Water", tiles[i], mat, false);
             surfaces[i] = streams[i].GetComponent<MeshRenderer>();
+            if (board.Flower(i) != 0)
+            {
+                var dial = new CoastMesh(); dial.Dial(board.Flower(i));
+                dials[i] = dial.Make("Flower " + (i+1), root, mat);
+                dials[i].localPosition = Pos(i)+new Vector3(-.642f,.471f,.643f);
+            }
         }
+
         private void Surface(int i)
         {
             if (lanterns[i])
@@ -257,18 +234,36 @@ namespace Tideglass
                 flowing = true;
             }
         }
+        public void Preview(Canals pose, int cell, int sign)
+        {
+            if (pose == null || pose.Chart != board.Chart || pose.Level != board.Level)
+                throw new System.ArgumentException("A forecast must stay on the same island.");
+            board = pose;
+            Turn(cell, sign);
+        }
+
         public void Turn(int cell, int sign)
         {
             target[cell] += 90f * sign;
             int other = board.Partner(cell);
             if (other >= 0) target[other] += 90f * sign;
+            for (int d = 0; d < 4; d++)
+            {
+                int driven = board.Follower(cell, d);
+                if (driven >= 0) target[driven] -= 90f * sign;
+            }
             Refresh(still);
         }
         public Vector2 SignalPosition(int cell)
         {
-            // Fixed on the grassy NW corner, away from the centre of a rotating canal.
-            var point = camera.WorldToScreenPoint(Pos(cell) + new Vector3(-.655f, .48f, .625f));
+            // The gear bearings stay on the north-west corner as the tray turns.
+            var point = camera.WorldToScreenPoint(Pos(cell) + new Vector3(-.642f, board.Gardens ? .643f : .522f, .643f));
             return new Vector2(point.x, Screen.height - point.y);
+        }
+        public Vector2 FocusPosition(int cell)
+        {
+            var point=camera.WorldToScreenPoint(Pos(cell)+new Vector3(.595f,.684f,.631f));
+            return new Vector2(point.x,Screen.height-point.y);
         }
         public Vector2 ChannelPosition(int cell, bool lighthouse = false)
         {
@@ -297,20 +292,17 @@ namespace Tideglass
         }
         public void Tick(float time, int marked, float header = 0, float footer = 0)
         {
-            camera.orthographicSize = overhead
-                ? Mathf.Max(radius * 1.615f + .54f, (radius * 1.065f + .185f) / camera.aspect)
-                : Mathf.Max(radius * 1.41f + 1.06f, (radius * 1.43f + .59f) / camera.aspect);
-            // The centre of every playable tile must remain clear of both
-            // control bars, including the two-line header on square viewports.
-            float half = camera.orthographicSize;
-            float ext = (overhead ? 1f : 1.055f) * radius + .22f;
-            float free = Mathf.Max(.48f, 1 - (header + footer) / Screen.height);
-            half = Mathf.Max(half, ext / free);
+            // Fit the projected corners, not a hard-coded board width. The
+            // control area can change for a handheld display, replay or win.
+            float extentY = (overhead ? 1f : 1.056f) * radius + .336f;
+            float extentX = (overhead ? 1.041f : 1.304f) * radius + .223f;
+            float free = Mathf.Max(.416f, 1 - (header + footer) / Mathf.Max(1,Screen.height));
+            float half = Mathf.Max(extentY/free, extentX/camera.aspect);
             camera.orthographicSize = half;
-            float slack = .5f * Screen.height * (1 - ext / half);
+            float slack = .5f * Screen.height * (1 - extentY / half);
             float lift = Mathf.Max(0, footer - slack) - Mathf.Max(0, header - slack);
-            camera.transform.position = Vector3.up * .27f - camera.transform.forward * 34
-                - camera.transform.up * (lift * 2 * half / Screen.height);
+            camera.transform.position = Vector3.up * .37f - camera.transform.forward * 34
+                - camera.transform.up * (lift * 2 * half / Mathf.Max(1,Screen.height));
             if (still) time = 0;
             if (board.Keepers)
                 for (int k = 0; k < pennants.Length; k++)
@@ -320,6 +312,7 @@ namespace Tideglass
                 if (angle[i] == target[i]) continue;
                 angle[i] = still ? target[i] : Mathf.MoveTowards(angle[i], target[i], 490f * Time.deltaTime);
                 tiles[i].localRotation = Quaternion.Euler(0, angle[i], 0);
+                if (dials[i]) dials[i].localRotation = tiles[i].localRotation;
                 float midTurn = angle[i] == target[i] ? 0 : Mathf.Abs(Mathf.Sin(angle[i] * 2f * Mathf.Deg2Rad));
                 float fit = 1 - .27f * midTurn;
                 tiles[i].localScale = new Vector3(fit, 1, fit);
@@ -338,6 +331,21 @@ namespace Tideglass
                     if (!streams[i].gameObject.activeSelf) streams[i].gameObject.SetActive(true);
                     streams[i].localScale = new Vector3(progress, 1, progress);
                 }
+            }
+            if (board.Gardens)
+            {
+                for (int d = 0; d < contacts.Length; d++)
+                {
+                    int driven = board.Follower(marked,d);
+                    contacts[d].gameObject.SetActive(driven >= 0 && !board.Solved);
+                    if (driven >= 0) contacts[d].localPosition = Pos(driven)+Vector3.up*.082f;
+                }
+                float want = board.Wet[tiles.Length-1] ? 1 : 0;
+                growth = still ? want : Mathf.MoveTowards(growth,want,Time.deltaTime*2.7f);
+                bud.gameObject.SetActive(growth < .42f);
+                lily.gameObject.SetActive(growth > .38f);
+                lily.localScale = new Vector3(growth,1,growth);
+                lily.localRotation = Quaternion.Euler(0,-38*(1-growth),0);
             }
             if (partnerMarker)
             {
@@ -387,6 +395,7 @@ namespace Tideglass
         {
             // During shutdown Unity can unload the island hierarchy before the camera.
             if (!root) return;
+            root.gameObject.SetActive(false);
             foreach (var filter in root.GetComponentsInChildren<MeshFilter>(true)) if (filter && filter.sharedMesh) Object.Destroy(filter.sharedMesh);
             Object.Destroy(root.gameObject);
         }

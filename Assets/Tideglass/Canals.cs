@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace Tideglass
 {
-    public enum SeaChart { Islands, HighTide, Keepers }
+    public enum SeaChart { Islands, HighTide, Keepers, Gardens }
 
     // One bit per open port, clockwise from North. The core has no Unity dependencies.
     public sealed partial class Canals
@@ -11,7 +11,7 @@ namespace Tideglass
         public const int LevelCount = 12;
         public readonly int Size;
         public readonly int Level;
-        public const int ChartCount = 3;
+        public const int ChartCount = 4;
         public readonly SeaChart Chart;
         public bool Tide => Chart == SeaChart.HighTide;
         public bool Keepers => Chart == SeaChart.Keepers;
@@ -22,7 +22,7 @@ namespace Tideglass
         public int Signal(int i) => CanTurn(i) ? signals[i] : 0;
         public static string Record(int level, bool tide) => (tide ? "best.tide." : "best.") + level;
         public static string Record(int level, SeaChart chart) => chart == SeaChart.Keepers
-            ? "best.keepers." + level : Record(level, chart == SeaChart.HighTide);
+            ? "best.keepers." + level : chart == SeaChart.Gardens ? "best.gardens." + level : Record(level, chart == SeaChart.HighTide);
         public readonly int[] Ports;
         public readonly bool[] Wet;
         public readonly bool[] Fixed;
@@ -61,6 +61,20 @@ namespace Tideglass
             signals = new int[Ports.Length];
             Depth = new int[Ports.Length];
             for (int i = 0; i < partners.Length; i++) partners[i] = -1;
+            if (Gardens)
+            {
+                flowers = new int[Ports.Length];
+                Garden plan = Terraces[level];
+                Plant(plan);
+                solution = (int[])Ports.Clone();
+                Refill();
+                if (!Solved) throw new InvalidOperationException("The garden needs one watercourse.");
+                Par = Wind(plan);
+                initial = (int[])Ports.Clone();
+                Refill();
+                if (Solved) throw new InvalidOperationException("The garden needs a starting challenge.");
+                return;
+            }
             if (Keepers)
             {
                 Currents = new int[Ports.Length];
@@ -149,6 +163,15 @@ namespace Tideglass
         private void Spin(int i, int steps)
         {
             Ports[i] = Rotate(Ports[i], steps);
+            if (Gardens)
+            {
+                for (int d = 0; d < 4; d++)
+                {
+                    int driven = Follower(i, d);
+                    if (driven >= 0) Ports[driven] = Rotate(Ports[driven], 4 - steps);
+                }
+                return;
+            }
             int j = partners[i];
             if (j >= 0) Ports[j] = Rotate(Ports[j], steps);
             if (Keepers)
@@ -208,6 +231,20 @@ namespace Tideglass
             Spin(cell, 1);
             Refill();
             return true;
+        }
+
+        // Clone the current orientation to try a move. Forecast never appends
+        // to the live undo list, completes a voyage or writes a local record.
+        public Canals Forecast(int cell)
+        {
+            if (Solved || !CanTurn(cell)) return null;
+            var copy = new Canals(Level, Chart);
+            Array.Copy(Ports, copy.Ports, Ports.Length);
+            if (Keepers) Array.Copy(Inlet, copy.Inlet, Inlet.Length);
+            copy.undo.AddRange(undo);
+            copy.Assisted = Assisted;
+            copy.Turn(cell);
+            return copy;
         }
 
         public int Undo()

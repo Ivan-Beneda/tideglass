@@ -61,23 +61,50 @@ Shader "Tideglass/Coast" {
                 if(i.color.a < .4) {
                     float2 p = i.w.xz;
                     float waves = sin(p.y*8.+p.x+sin(p.x*3.+t)+t*1.6)+sin(p.y*7.7-p.x*.7-t);
-                    // Signed distance to the island grid and four sandbars.
+                    // The coastal shelves, mill and village all break the foam
+                    // line. Slight changes in wave phase mark successive bays.
                     float k = _Reef.x;
                     float2 q = abs(p) - k;
                     float shore = length(max(q,0.)) + min(max(q.x,q.y),0.);
-                    shore = min(shore, length(p-float2(-k-2.25,k*1.05))-1.29);
-                    shore = min(shore, length(p-float2(k+2.55,-k*.68))-1.4);
-                    shore = min(shore, length(p-float2(k+2.9,k+2.2))-.78);
-                    shore = min(shore, length(p-float2(-k-2.01,-k-1.47))-.89);
-                    float depth = smoothstep(.04,4.1,shore + .075*waves);
-                    half3 shallows = lerp(half3(.019,.54,.51),half3(.026,.45,.58),_Reef.y);
-                    half3 offshore = lerp(half3(.004,.139,.29),half3(.006,.068,.23),_Reef.y);
-                    c = lerp(shallows,offshore,depth);
-                    float braid = sin(p.x*3.1+t*.68+cos(p.y*1.3)) + cos(4.*p.y+t*.94+sin(p.x*2.7));
-                    float foam = 1.-smoothstep(.025,.077,abs(shore-.12-.046*waves));
-                    c += half3(.018,.064,.054)*(1.-depth)*(1.-smoothstep(.02,.24,abs(braid)));
-                    c += .019*waves*half3(.08,.85,1.) + smoothstep(1.90,2.,waves)*half3(.23,.27,.25);
-                    c += foam*(.45+.16*waves)*half3(.82,.71,.67);
+                    shore = min(shore, length(p-float2(-k-2.27,k*1.05))-1.29);
+                    shore = min(shore, length(p-float2(k+2.55,-k*.68))-1.46);
+                    shore = min(shore, length(p-float2(k+3.33,k+2.39))-.91);
+                    shore = min(shore, length(p-float2(-k-2.01,-k-1.47))-1.03);
+                    shore = min(shore, length(p-float2(-k-4.569,-k*.419))-1.66);
+                    shore = min(shore, length(p-float2(k+4.622,k*.16))-1.68);
+                    float band = shore+.045*waves;
+                    float depth = smoothstep(.13,4.2,band);
+                    float a = cos(p.y*1.72+p.x*.18+t*.42+_Reef.z);
+                    float b = sin(p.x*1.59-p.y*.39-t*.32);
+                    float rippleField = sin(p.x*3.1+t*.68+a) + cos(4.*p.y+t*.94+b);
+                    float lace = smoothstep(.021,.116,abs(rippleField+.28*a));
+                    float net = abs(sin(a*2.7+b*1.8+1.6*rippleField));
+                    half3 shallows = half3(.062,.618,.592);
+                    half3 lagoon = half3(.014,.34,.47);
+                    half3 offshore = half3(.003,.128,.269);
+                    if (_Reef.y > 2.5) {
+                        shallows = half3(.111,.654,.50);
+                        lagoon = half3(.018,.341,.359);
+                        offshore = half3(.006,.142,.233);
+                    } else if (_Reef.y > 1.5) {
+                        shallows = half3(.084,.595,.573);
+                        lagoon = half3(.021,.287,.479);
+                        offshore = half3(.038,.087,.25);
+                    } else if (_Reef.y > .5) {
+                        shallows = half3(.05,.52,.656);
+                        lagoon = half3(.016,.229,.492);
+                        offshore = half3(.007,.077,.212);
+                    }
+                    c = lerp(shallows,lagoon,smoothstep(.04,1.91,band));
+                    c = lerp(c,offshore,depth);
+                    float foam = 1.-smoothstep(.021,.059,abs(band-.125));
+                    float wash = 1.-smoothstep(.008,.051,abs(band-.323-.061*a));
+                    float caustic = (1.-lace)*(.44+.56*net)+(1.-smoothstep(.02,.33,net))*.46;
+                    c += half3(.033,.092,.084)*caustic*(1.-depth);
+                    c += half3(.008,.027,.026)*cos(rippleField*.72+waves*.62);
+                    c += smoothstep(1.919,2.,waves)*half3(.183,.25,.23);
+                    c += (foam*(.54+.15*a)+wash*max(0.,b*.26))*half3(.89,.81,.68);
+                    c *= .73+.27*smoothstep(-.012,.192,shore);
                     lighting = half3(1.,1.,1.)*(.76+.24*sun.shadowAttenuation);
                 } else if (i.color.a < .8) {
                     if (_Current > -.5) {
@@ -93,12 +120,40 @@ Shader "Tideglass/Coast" {
                         } else if (_Current > .5) {
                             c = half3(.003,.505,.96);
                         }
-                        c += sparkle * half3(.216,.268,.127);
+                        // The hand-cut white dashes begin at the parent cell,
+                        // so all branches travel away from their own inlet.
+                        float lateral = sin((p.x-p.y)*21. + cos((p.x+p.y)*12.+t) + t*.78);
+                        float fleck = smoothstep(.72,.99,lateral)*smoothstep(.93,.996,cos(path*16. - 6.*t));
+                        c *= .79 + .18*smoothstep(-.84,.93,lateral);
+                        c += sparkle * half3(.188,.238,.163) + fleck*half3(.71,.61,.387);
+                    } else if (i.color.a > .70) {
+                        // Thin falling sheets of water at the west terrace.
+                        float bead = .5+.5*cos(i.w.y*22.+t*9.+i.w.x*7.);
+                        c += half3(.125,.22,.21)*bead*bead;
                     } else {
                         float glint = pow(saturate(sin(t*3.+(i.w.z+i.w.x)*5.)),12.);
                         c += glint*half3(.22,.15,.083);
                     }
                     lighting = half3(1.,1.,1.);
+                }
+                else if (i.color.a < .96) {
+                    // A cool glaze with a broken highlight on the curved rims.
+                    float2 p = i.w.xz;
+                    float ripple = sin(p.x*19.+sin(p.y*12.))*cos(p.y*26.+p.x);
+                    if (i.color.a < .855) {
+                        c *= .88 + .049*ripple;
+                        lighting = half3(.86,.89,.92);
+                    } else {
+                        half3 view = GetWorldSpaceNormalizeViewDir(i.w);
+                        half3 polish = normalize(view+sun.direction);
+                        half facing = saturate(dot(n,view));
+                        half spec = pow(saturate(dot(n,polish)),24.);
+                        c *= .825+.039*ripple;
+                        c *= half3(1.,.959,.913);
+                        c += (.045+.05*(1.-facing))*half3(.264,.381,.46);
+                        c += spec*sun.shadowAttenuation*half3(.41,.345,.216);
+                        lighting = lerp(lighting,half3(.87,.86,.84),.21);
+                    }
                 }
                 return half4(c*lighting,1);
             }

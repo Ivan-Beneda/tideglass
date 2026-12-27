@@ -50,7 +50,7 @@ namespace Tideglass
         }
         public void RestoreRecord(SeaChart page, int level, int turns)
         {
-            if (turns <= 0) return;
+            if ((uint)page >= Canals.ChartCount || (uint)level >= Canals.LevelCount || turns <= 0 || turns > 1000000) return;
             records[(int)page, level] = turns;
             seals[(int)page, level] |= Seal.Lit;
             if (turns <= new Canals(level, page).Par) seals[(int)page, level] |= Seal.Par;
@@ -67,6 +67,46 @@ namespace Tideglass
             if (!Active.Assisted) seals[chart, i] |= Seal.Unassisted;
             if (Active.Turns <= Active.Par) seals[chart, i] |= Seal.Par;
             return improved;
+        }
+
+        // Store commands, never a derived board or serialized Unity objects.
+        // One byte of intent plus one printable ASCII character per move.
+        // A corrupt or stale command is rejected before the live game changes.
+        public const int SavedTurnLimit = 1024;
+        public string Trail(SeaChart page, int level, bool replay)
+        {
+            var board = islands[(int)page, level];
+            if (board == null || !replay && board.Turns > SavedTurnLimit) return "";
+            int[] moves = replay ? courses[(int)page, level] : board.Moves();
+            if (moves == null || moves.Length > SavedTurnLimit) return "";
+            var data = new char[1 + moves.Length];
+            bool marked = replay ? (Awards(page, level) & Seal.Unassisted) == 0 : board.Assisted;
+            data[0] = marked ? '1' : '0';
+            for (int n = 0; n < moves.Length; ++n) data[n + 1] = (char)('A' + moves[n]);
+            return new string(data);
+        }
+
+        public bool RestoreTrail(SeaChart page, int level, bool replay, string data)
+        {
+            if (Active != null || (uint)page >= Canals.ChartCount || (uint)level >= Canals.LevelCount ||
+                string.IsNullOrEmpty(data) || data.Length > SavedTurnLimit + 1 ||
+                data[0] != '0' && data[0] != '1') return false;
+            var board = new Canals(level, page);
+            if (data[0] == '1') board.MarkHint();
+            for (int n = 1; n < data.Length; n++)
+                if (!board.Turn(data[n] - 'A')) return false;
+            if (replay)
+            {
+                if (!board.Solved || Best(page, level) <= 0 || Best(page, level) > board.Turns) return false;
+                courses[(int)page, level] = board.Moves();
+                if (!board.Assisted) seals[(int)page, level] |= Seal.Unassisted;
+            }
+            else
+            {
+                if (board.Solved && Best(page, level) <= 0) return false;
+                islands[(int)page, level] = board;
+            }
+            return true;
         }
 
         // Replays never rotate the player's island. The live undo stack is

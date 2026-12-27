@@ -244,6 +244,63 @@ for (int level = 0; level < Canals.LevelCount; level++)
     }
 }
 Require(closed > 0 && mixed > 0, "Both failure modes exercised");
+// Test each transmission independently. Derive its stencil from grid deltas,
+// without using the same traversal helper as the game.
+int[] gardenPar = { 1, 3, 6, 8, 9, 13, 1, 7, 15, 22, 30, 40 };
+int[] hubs = { 1, 2, 3, 4, 5, 6, 1, 5, 8, 12, 16, 18 };
+for (int level = 0; level < Canals.LevelCount; ++level)
+{
+    var t = new Canals(level, SeaChart.Gardens);
+    int n = t.Ports.Length;
+    Require(keys.Add(Canals.Record(level, t.Chart)) && t.Gardens && !t.Keepers && !t.Tide, "Fourth chart has separate scores");
+    Require(t.Par == gardenPar[level] && !t.Solved && t.FlowerCount == hubs[level], "Garden difficulty");
+    int[] original = t.Ports.ToArray();
+    var wheels = Enumerable.Range(0,n).Where(i => t.Flower(i) != 0).ToArray();
+    Require(wheels[0] == t.FirstFlower && wheels.Length == hubs[level], "Move set");
+    Require(t.Flower(-1) == 0 && t.Flower(n) == 0 && t.Driver(-1) < 0 && t.Driver(n) < 0, "Invalid cell");
+    for (int i = 0; i < n; i++)
+    {
+        if (t.Flower(i) == 0)
+        {
+            Require(!t.Turn(i) && t.Follower(i, 2) < 0, "Only a flower turns directly");
+            continue;
+        }
+        Require(t.Drives(i) > 0 && t.Follower(i, 4) < 0 && t.Driver(i) == i && t.Turn(i), "Working flower");
+        int count = 0;
+        for (int j = 0; j < n; j++)
+        {
+            int dx = Math.Abs(i%t.Size - j%t.Size), dz = Math.Abs(i/t.Size - j/t.Size);
+            bool reaches = t.Flower(i) == 1 ? dx+dz == 1 : dx == 1 && dz == 1;
+            bool driver = reaches && j > 0 && j < n-1 && t.Flower(j) == 0 && original[j] != 15;
+            if (driver)
+            {
+                count++;
+                Require(t.Flower(t.Driver(j)) != 0, "Can explain which flower moves a contact");
+            }
+            int expected = Canals.Rotate(original[j], i == j ? 1 : driver ? 3 : 0);
+            Require(t.Ports[j] == expected, "No wrap or accidental transfer between hubs");
+        }
+        Require(t.Drives(i) == count && t.Undo() == i && t.Ports.SequenceEqual(original), "Reverse all gears");
+    }
+    while (!t.Solved && t.Turns < 120) Require(t.Turn(t.Hint()), "Garden instruction");
+    Require(t.Solved && t.Turns == gardenPar[level] && t.Connected == n && t.Leaks == 0, "Known garden solution");
+    Console.WriteLine($"Garden {level+1}, hubs {wheels.Length}, par {t.Par}, tiles {string.Join(",", t.Moves())}");
+    var random = new Random(9001 + level);
+    for (int k = 0; k < 48; k++)
+    {
+        t.Reset();
+        for (int step = 0; step < 52; step++)
+        {
+            if (random.Next(6) == 0 || t.Solved) t.Undo();
+            else t.Turn(wheels[random.Next(wheels.Length)]);
+        }
+        int limit = t.Turns + 3 * t.FlowerCount;
+        while (!t.Solved && t.Turns < limit) Require(t.Turn(t.Hint()), "Reachable hub recovery");
+        Require(t.Solved, "Recover from arbitrary reachable garden state");
+        while (t.Turns > 0) t.Undo();
+        Require(t.Ports.SequenceEqual(original), "Complete reverse reaches starting layout");
+    }
+}
 Require(keys.Count == Canals.ChartCount * Canals.LevelCount, "Independent records for each bay");
 var charts = new Voyage();
 charts.SetPage(SeaChart.Keepers);
@@ -283,7 +340,20 @@ for (int chart = 0; chart < Canals.ChartCount; chart++)
         board.Turn(board.Hint());
         board.Undo();
         Require(board.Assisted && board.Turns == 0, "Undo preserves assistance");
-        while (!board.Solved && board.Turns < 150) board.Turn(board.Hint());
+        while (!board.Solved && board.Turns < 150)
+        {
+            var before = board.Ports.ToArray();
+            int movesBefore = board.Turns;
+            int advice = board.Hint();
+            var previewBoard = board.Forecast(advice);
+            Require(board.Turns == movesBefore && !board.Solved && board.Ports.SequenceEqual(before) &&
+                !log.CanWatch == (movesBefore == 0) && board.Forecast(-1) == null, "Try before committing");
+            Require(board.Turn(advice) && board.Ports.SequenceEqual(previewBoard.Ports) &&
+                board.Solved == previewBoard.Solved && board.Conflicts == previewBoard.Conflicts &&
+                board.Connected == previewBoard.Connected && board.Turns == previewBoard.Turns,
+                "Forecast matches the real move");
+        }
+        Require(board.Forecast(0) == null, "Cannot forecast a solved island");
         Require(log.Finish() && !log.Finish() && log.Best(page, level) == board.Par, "First result saved once");
         Require(log.Awards(page, level) == (Voyage.Seal.Lit | Voyage.Seal.Par), "Two awards");
         var moves = board.Moves();
@@ -301,6 +371,32 @@ for (int chart = 0; chart < Canals.ChartCount; chart++)
             Require(replacement.Turn(replacement.Hint()), "Unassisted route");
         Require(!log.Finish() && log.Awards(page, level) ==
             (Voyage.Seal.Par | Voyage.Seal.Lit | Voyage.Seal.Unassisted), "Matching a best adds the missing seal");
+        var restored = new Voyage();
+        restored.SetPage(page);
+        restored.RestoreRecord(page, level, log.Best(page, level));
+        string run = log.Trail(page, level, false), course = log.Trail(page, level, true);
+        Require(!restored.RestoreTrail(page, level, false, "9A") &&
+            !restored.RestoreTrail(page, level, false, "0!") &&
+            !restored.RestoreTrail(page, level, false, run + "A") &&
+            !restored.RestoreTrail(page, level, true, "0") &&
+            !restored.RestoreTrail(page, level, false, new string('0', Voyage.SavedTurnLimit + 2)) &&
+            !restored.RestoreTrail(page, -1, false, run) && restored.Peek(level) == null, "Reject damaged history atomically");
+        Require(restored.RestoreTrail(page, level, false, run) && restored.RestoreTrail(page, level, true, course),
+            "Load valid solo history and best recording");
+        var loaded = restored.Visit(level);
+        Require(loaded.Solved && !loaded.Assisted && loaded.Moves().SequenceEqual(replacement.Moves()) &&
+            restored.Awards(page, level) == log.Awards(page, level), "Restore precise board and awards");
+        loaded.Undo();
+        loaded.MarkHint();
+        var savedAgain = new Voyage();
+        savedAgain.SetPage(page);
+        Require(savedAgain.RestoreTrail(page, level, false, restored.Trail(page, level, false)), "Load unfinished run");
+        var pending = savedAgain.Visit(level);
+        Require(!pending.Solved && pending.Assisted && loaded.Ports.SequenceEqual(pending.Ports) &&
+            pending.Undo() == loaded.Undo() && !savedAgain.RestoreTrail(page, level, false, run), "Keep help and undo across restart");
+        var reel = restored.Watch();
+        while (!reel.AtEnd) Require(reel.Step(true) >= 0, "Loaded recording advances");
+        Require(reel.Board.Solved && !loaded.Solved, "Loaded recording independent of live state");
         Require(log.Complete(page) == level + 1, "Completion counts islands, not replays");
         log.Toggle();
         Require(!log.CanWatch && !log.Finish(), "Browsing does not record a run");

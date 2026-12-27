@@ -19,8 +19,22 @@ for (int c=0;c<Canals.ChartCount;c++)
     for(int i=0;i<Canals.LevelCount;i++)
     {
         t.SailTo(i);
-        if(t.Current.Turns>0) { t.Replay(); if(t.Current.Turns>0) t.Replay(); }
+        if(t.Current.Turns>0||t.Current.Assisted)
+        {
+            t.Replay();
+            if(t.Current.Turns>0||t.Current.Assisted) t.Replay();
+        }
         if((int)t.Page!=c||t.Current.Level!=i||t.Current.Turns!=0) throw new System.Exception("wrong island");
+        var original=t.Current.Ports.ToArray();
+        t.Suggest();
+        t.Suggest();
+        if(!t.Forecasting||t.Current.Turns!=0||!t.Current.Ports.SequenceEqual(original))throw new System.Exception("forecast altered board");
+        t.CancelForecast();
+        if(t.Forecasting||t.Current.Turns!=0||!t.Current.Ports.SequenceEqual(original))throw new System.Exception("forecast dismissal");
+        t.Replay();
+        if(!t.Current.Assisted) throw new System.Exception("reset confirmation");
+        t.Replay();
+        if(t.Current.Assisted||t.Current.Turns>0) throw new System.Exception("reset after first hint");
         t.Suggest();
         t.Turn(t.Current.Hint());
         t.Undo();
@@ -42,6 +56,23 @@ for (int c=0;c<Canals.ChartCount;c++)
         await Task.Yield();
     }
 }
+t.ToggleAlbum();
+if(!t.AlbumOpen||t.AlbumFocus!=11||!t.Description().Contains("12"))throw new System.Exception("garden album");
+t.MoveAlbum(1);
+if(t.AlbumFocus!=8)throw new System.Exception("album forward wrap");
+t.MoveAlbum(3);
+t.MoveAlbum(2);
+if(t.AlbumFocus!=3)throw new System.Exception("album downward wrap");
+t.ToggleBook();
+if(t.BookOpen||t.AlbumOpen)throw new System.Exception("album closed");
+t.ToggleType();
+if(!t.LargeType)throw new System.Exception("large type");
+t.ToggleType();
+if(t.LargeType)throw new System.Exception("normal type");
+t.ShowChart();
+t.SwitchPage(SeaChart.Keepers);
+t.SailTo(11);
+await Task.Yield();
 t.ToggleMail();
 if(!t.MailOpen||t.Delivery!=11)throw new System.Exception("mail not open");
 var flags=Enumerable.Range(1,4).Count(i=>GameObject.Find("Delivery "+i)!=null);

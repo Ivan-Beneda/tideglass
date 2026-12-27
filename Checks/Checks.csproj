@@ -8,6 +8,7 @@
     <Compile Remove="Editor/**/*.cs" />
     <Compile Include="../Assets/Tideglass/Canals.cs" Link="Canals.cs" />
     <Compile Include="../Assets/Tideglass/KeeperRoutes.cs" Link="KeeperRoutes.cs" />
+    <Compile Include="../Assets/Tideglass/GardenRoutes.cs" Link="GardenRoutes.cs" />
     <Compile Include="../Assets/Tideglass/Voyage.cs" Link="Voyage.cs" />
   </ItemGroup>
 </Project>

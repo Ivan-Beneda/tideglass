@@ -60,78 +60,62 @@ namespace Tideglass
             ToggleBook();
             SailTo(destination);
         }
-        private Rect Envelope => At(LogBox,15,202,LogBox.width-30,46);
-        private Rect MailArrow(int id) => At(LogBox,id == PrevLetter ? 17 : LogBox.width-63,69,46,46);
-        private Rect MailRow(int i) => At(LogBox,17,127+i*84,LogBox.width-34,76);
+
+        private Rect Envelope => PageArea(27,250,LogBox.width-54,59);
+        private Rect MailArrow(int id) => PageArea(id==PrevLetter?32:LogBox.width-82,97,50,51);
+        private Rect MailRow(int i) => PageArea(34,159+i*87,LogBox.width-68,81);
         private int MailTarget(Vector2 p)
         {
             if (LogClose.Contains(p)) return Mail;
             if (MailArrow(PrevLetter).Contains(p)) return PrevLetter;
             if (MailArrow(NextLetter).Contains(p)) return NextLetter;
-            for (int j = 0; j < 3; j++) if (MailRow(j).Contains(p)) return LetterRow + j;
+            for (int j=0; j<3; j++) if (MailRow(j).Contains(p)) return LetterRow+j;
             return None;
         }
-        private void Stitch(float x, float y, float side, Color ink)
+        private void MailButton(int id,bool done)
         {
-            Stroke(x - 3*side,y - 6,6*side,6,2.4f,ink);
-            Stroke(x - 3*side,y + 6,6*side,-6,2.4f,ink);
-        }
-        private void MailButton(int id, bool done)
-        {
-            var r = Envelope;
-            var tone = Held(id) ? Pressed : hovering == id ? Accent : done ? Sea : Muted;
-            Fill(r,tone,7);
-            float x = r.x + 25, y = r.center.y;
-            Fill(new Rect(x-12,y-8,24,16),Ink,2);
-            Stroke(x-10,y-6,10,7,1.8f,tone); Stroke(x+10,y-6,-10,7,1.8f,tone);
-            string label = T("Mirina pošta","Mira’s mail")+"   ·   "+voyage.Complete(Page)+"/12";
-            Text(At(r,47,0,r.width-79,r.height),label,16,Ink,Left);
-            Stitch(r.xMax-21,y,1,Ink);
+            var r=Lift(id,Envelope);
+            Art(hovering==id || done?36:32,r);
+            Art(28,Disc(r.x+r.width*.191f,r.center.y,29));
+            string label=T("Mirina pošta","Mira’s mail")+"   ·   "+voyage.Complete(Page)+"/12";
+            Text(Centred(r.center.x+r.width*.066f,r.center.y,r.width*.616f,32),label,17,Ink);
         }
         private void ShowMail()
         {
-            Fill(new Rect(0,0,W,H),Dim);
-            var r = LogBox;
-            Plaque(r,Deep,17);
-            Flag(r.x+30,r.y+33,Accent);
-            Text(At(r,52,10,r.width-116,26),T("Mirina pošta","Mira’s mail"),21,Paper,Left);
-            string delivery = T("Doručené","Delivered")+"  "+voyage.Complete(Page)+"/12";
-            Text(At(r,52,33,r.width-116,21),delivery,14,Sea,Left);
-            CloseKey(Mail,LogClose);
-            for (int id = PrevLetter; id <= NextLetter; id++)
+            string delivery=T("Doručené","Delivered")+"  "+voyage.Complete(Page)+"/12";
+            Sheet(T("Mirina pošta","Mira’s mail"),delivery,28,Mail);
+            PorcelainKey(PrevLetter,MailArrow(PrevLetter),16);
+            PorcelainKey(NextLetter,MailArrow(NextLetter),17);
+            float w=LogBox.width;
+            int progress=voyage.ChapterProgress(mailChapter);
+            Text(PageArea(88,93,w-176,32),ChapterTitle(mailChapter),20,Ink,TextAnchor.MiddleCenter,true);
+            Text(PageArea(83,122,w-166,25),T("Kapitola ","Chapter ")+(mailChapter+1)+"/4   ·   "+progress+"/3",15,Bay);
+            for (int j=0; j<3; j++)
             {
-                var arrow = MailArrow(id);
-                if (Held(id)) arrow.y += 2;
-                Plaque(arrow,Surface(id),8);
-                Stitch(arrow.center.x,arrow.center.y,id == PrevLetter ? -1 : 1,Paper);
+                int i=3*mailChapter+j, id=LetterRow+j;
+                var cell=Lift(id,MailRow(j));
+                bool selected=mailRow==j || hovering==id;
+                bool done=Best(i)>0;
+                if (selected) Art(60,At(cell,-5,-10,cell.width+10,cell.height+22));
+                else Art(56,At(cell,3,cell.height-9,cell.width-6,19));
+                int inset=Compact?21:34;
+                float mid=cell.y+cell.height*.362f;
+                if (done) Art(48,Disc(cell.x+inset+14,mid,32));
+                else Text(At(cell,inset,cell.height*.157f,31,cell.height*.423f),Ordinal(i),16,selected?Accent:Rust);
+                Text(At(cell,inset+36,cell.height*.144f,cell.width-2*inset-68,cell.height*.438f),
+                    IslandName(i),19,selected?Paper:Ink,Left,true);
+                string body=DeliveryText(i);
+                Text(At(cell,inset+2,cell.height*.481f,cell.width-2*inset-5,cell.height*.35f),body,16,selected?Paper:Bay,Left);
+                if (selected) Art(50,Disc(cell.xMax-inset-19,mid,31));
+                else Art(17,Disc(cell.xMax-inset-15,mid,18));
             }
-            int progress = voyage.ChapterProgress(mailChapter);
-            Text(At(r,68,67,r.width-136,26),ChapterTitle(mailChapter),18,Paper);
-            Text(At(r,68,90,r.width-136,21),T("Kapitola ","Chapter ")+(mailChapter+1)+"/4   ·   "+progress+"/3",14,Sea);
-            for (int j = 0; j < 3; j++)
-            {
-                int level = 3 * mailChapter + j, id = LetterRow + j;
-                var cell = MailRow(j);
-                if (Held(id)) cell.y += 2;
-                bool current = mailRow == j;
-                bool done = Best(level) > 0;
-                var fill = Held(id) ? Pressed : current ? Accent : hovering == id ? Paper : done ? Paper : Bay;
-                var ink = fill == Bay ? Paper : Ink;
-                Fill(cell,fill,9);
-                float mid = cell.y + 24;
-                if (done) SealMark(cell.x+21,mid);
-                else Text(At(cell,5,10,32,28),Ordinal(level),14,ink);
-                Text(At(cell,41,10,cell.width-72,28),IslandName(level),17,ink,Left);
-                Stitch(cell.xMax-21,mid,1,ink);
-                Text(At(cell,12,39,cell.width-24,28),DeliveryText(level),15,ink,Left,false);
-            }
-            bool home = voyage.Complete(Page) == 12;
-            string reward = home ? T("Mira je doma. Všetky štyri vlajky vejú!", "Mira is home. All four flags are flying!") :
-                progress == 3 ? T("V prístave veje nová vlajka.", "Your pennant flies in the harbour.") :
-                T("Za tri listy získaš prístavnú vlajku.", "Three letters raise a harbour pennant.");
-            Text(At(r,13,384,r.width-26,28),reward,15,home || progress == 3 ? Accent : Sea);
-            Text(At(r,13,415,r.width-26,24),Compact ? T("Vyber list a vyplávaj.", "Pick a letter to sail.") :
-                T("Šípky  výber     Enter  hrať     Esc  denník", "Arrows  choose     Enter  play     Esc  log"),14,Muted);
+            bool home=voyage.Complete(Page)==Canals.LevelCount;
+            string reward=home?T("Mira je doma. Všetky štyri vlajky vejú!","Mira is home. All four flags are flying!") :
+                progress==3 ? T("V prístave veje nová vlajka.","Your pennant flies in the harbour.") :
+                T("Za tri listy získaš prístavnú vlajku.","Three letters raise a harbour pennant.");
+            Text(PageArea(35,426,w-70,33),reward,17,Rust,TextAnchor.MiddleCenter,true);
+            Text(PageArea(33,461,w-66,28),Compact ? T("Vyber list a vyplávaj.","Pick a letter to sail.") :
+                T("Šípky   výber      Enter   hrať      Esc   denník","Arrows   choose      Enter   play      Esc   log"),15,Bay);
         }
     }
 }

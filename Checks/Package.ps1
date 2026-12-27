@@ -3,13 +3,17 @@ param([string] $Archive, [switch] $Smoke)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
 $player = Join-Path $root 'Builds/Windows'
-if (!$Archive) { $Archive = Join-Path $root 'Builds/Tideglass-Windows-1.3.0.zip' }
+if (!$Archive) { $Archive = Join-Path $root 'Builds/Tideglass-Windows-1.4.0.zip' }
 $path = [IO.Path]::GetFullPath($Archive)
 $sumFile = $path + '.sha256'
 if ((Test-Path -LiteralPath $path) -or (Test-Path -LiteralPath $sumFile)) { throw 'Choose an unused archive path.' }
 $items = @('D3D12', 'MonoBleedingEdge', 'Tideglass_Data', 'Tideglass.exe',
     'UnityCrashHandler64.exe', 'UnityPlayer.dll', 'dstorage.dll', 'dstoragecore.dll')
 $files = @(Get-Item (Join-Path $root 'PLAY.txt'))
+$licenseFolder = [IO.Path]::GetFullPath((Join-Path $root 'Assets/Tideglass/Resources'))
+foreach ($family in @('GardenDisplay', 'GardenText')) {
+    $files += Get-Item -LiteralPath (Join-Path $licenseFolder ($family + '.txt'))
+}
 foreach ($item in $items) {
     $source = Get-Item -LiteralPath (Join-Path $player $item)
     if ($source.PSIsContainer) {
@@ -33,7 +37,8 @@ $hashes = @{}
 $zip = [IO.Compression.ZipFile]::Open($path, [IO.Compression.ZipArchiveMode]::Create)
 try {
     foreach ($file in $files) {
-        $member = if ($file.FullName -eq (Join-Path $root 'PLAY.txt')) {'PLAY.txt'} else {
+        $member = if ($file.FullName -eq (Join-Path $root 'PLAY.txt')) {'PLAY.txt'}
+        elseif ($file.DirectoryName -eq $licenseFolder) { 'LICENSES/' + $file.Name } else {
             [IO.Path]::GetRelativePath($player, $file.FullName).Replace('\','/')
         }
         if ($member -match '(^|/)\.\./|[.](pdb|log|bak)$|BackUpThisFolder') { throw $member }
@@ -74,7 +79,7 @@ if ($Smoke) {
     if (!$run.WaitForExit(165000)) { throw "Check still active, PID $($run.Id)" }
     if ($run.ExitCode -ne 0) { throw "Player exited $($run.ExitCode)" }
     if (Select-String -LiteralPath $log -Pattern 'Exception:|Assertion failed|GUI Error:') { throw 'Runtime error' }
-    $line = Select-String -LiteralPath $log -SimpleMatch 'Tideglass player check passed levels 36/36'
-    if (!$line) { throw 'Missing 36-level completion marker' }
+    $line = Select-String -LiteralPath $log -SimpleMatch 'Tideglass player check passed levels 48/48'
+    if (!$line) { throw 'Missing 48-level completion marker' }
     Write-Host $line.Line
 }

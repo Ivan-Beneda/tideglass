@@ -28,6 +28,7 @@ namespace Tideglass
         void Start()
         {
             view = GetComponent<Camera>();
+            OpenStudio();
             Application.targetFrameRate = 60;
             paint = new Material(Resources.Load<Shader>("Coast"));
 #if UNITY_WEBGL && !UNITY_EDITOR
@@ -58,6 +59,40 @@ namespace Tideglass
         }
 
 #if UNITY_STANDALONE_WIN && !UNITY_EDITOR
+        // Optional QA pass. A hidden player has no swapchain or IMGUI repaint.
+        // Ask the active URP camera to render its world to a private target.
+        // Never enabled by default and never writes an existing photo.
+        private System.Collections.IEnumerator ProofFrame(string name)
+        {
+            yield return null;
+            islands.Tick(Time.time, Watching ? playback.Next : selected, TopClearance, BottomClearance);
+            string folder = System.IO.Path.Combine(System.IO.Directory.GetCurrentDirectory(), "Proof");
+            System.IO.Directory.CreateDirectory(folder);
+            string path = System.IO.Path.Combine(folder, name + ".png");
+            var snapshot = new Texture2D(Screen.width, Screen.height, TextureFormat.RGB24, false);
+            var target = RenderTexture.GetTemporary(Screen.width, Screen.height, 24, RenderTextureFormat.ARGB32);
+            var active = RenderTexture.active;
+            byte[] data;
+            try
+            {
+                UnityEngine.Rendering.RenderPipeline.SubmitRenderRequest(view,
+                    new UnityEngine.Rendering.RenderPipeline.StandardRequest { destination = target });
+                RenderTexture.active = target;
+                snapshot.ReadPixels(new Rect(0, 0, Screen.width, Screen.height), 0, 0);
+                data = snapshot.EncodeToPNG();
+            }
+            finally
+            {
+                RenderTexture.active = active;
+                RenderTexture.ReleaseTemporary(target);
+                Destroy(snapshot);
+            }
+            using (var file = new System.IO.FileStream(path, System.IO.FileMode.CreateNew))
+                file.Write(data, 0, data.Length);
+            if (new System.IO.FileInfo(path).Length != data.Length) throw new System.IO.IOException("Photo");
+            UnityEngine.Debug.Log("Tideglass photo " + name + " " + Screen.width + "x" + Screen.height);
+        }
+
         // Explicit smoke-test mode exercises scene rebuilds in a real standalone player.
         // It neither records scores nor touches the player's progress.
         private System.Collections.IEnumerator PlayerCheck()
@@ -65,6 +100,8 @@ namespace Tideglass
             yield return null;
             // Manual playback keeps this deterministic even on a busy machine.
             SetMotion(true);
+            bool proof = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-tide-proof") >= 0;
+            if (proof) slovak = true;
             int visited = 0;
             int count = Canals.ChartCount * Canals.LevelCount;
             for (int n = 0; n < count; ++n)
@@ -76,26 +113,50 @@ namespace Tideglass
                 }
                 Begin(n % Canals.LevelCount);
                 if ((int)Current.Chart != n / Canals.LevelCount) break;
-                islands.Tick(Time.time, -1, (HeaderY + 5)*Scale, (FooterY + 39)*Scale);
+                islands.Tick(Time.time, -1, TopClearance, BottomClearance);
                 yield return null;
+                if (proof && n == 0) yield return ProofFrame("island");
+                if (proof && n == 12) { Suggest(); yield return ProofFrame("signal"); }
+                if (proof && n == 27)
+                {
+                    ShowChart();
+                    SwitchPage(SeaChart.Keepers);
+                    ShowChart();
+                    Suggest();
+                    yield return ProofFrame("gate");
+                    ToggleBook();
+                    ToggleBook();
+                }
                 if (Current.Keepers && Current.Level == 4 && Current.Conflicts == 0) break;
                 if (Current.Keepers && Current.Level == 11)
                 {
                     ToggleView();
-                    islands.Tick(Time.time, -1, (HeaderY + 5)*Scale, (FooterY + 39)*Scale);
+                    islands.Tick(Time.time, -1, TopClearance, BottomClearance);
                     if (!overhead) break;
                     yield return null;
                     ToggleView();
                     if (overhead) break;
+                }
+                if (Current.Gardens && Current.Level == 7)
+                {
+                    if (proof) yield return ProofFrame("garden");
+                    Suggest();
+                    Suggest();
+                    if (!Forecasting || Current.Turns != 0 || Shown.Turns != 1) break;
+                    if (proof) yield return ProofFrame("forecast");
+                    CancelForecast();
+                    if (Forecasting || Current.Turns != 0) break;
                 }
                 for (int k = 0; k < 160 && !Current.Solved; ++k)
                 {
                     int move = Current.Hint(), previous = Current.Turns;
                     Turn(move);
                     if (Current.Turns != previous + 1) break;
-                    islands.Tick(Time.time, -1, (HeaderY + 5)*Scale, (FooterY + 39)*Scale);
+                    islands.Tick(Time.time, -1, TopClearance, BottomClearance);
                     if (k % 8 == 0) yield return null;
                 }
+                if (proof && n == 0) yield return ProofFrame("solved");
+                if (proof && n == count-1) yield return ProofFrame("last-garden");
                 if (!Current.Solved || Current.Connected != Current.Ports.Length) break;
                 if (Current.Keepers && (Current.Lit != 2 || Current.Conflicts != 0)) break;
                 if (voyage.Best(Page,Current.Level) != Current.Par) break;
@@ -119,6 +180,16 @@ namespace Tideglass
                     if (!MailOpen) break;
                     yield return null;
                     ToggleBook();
+                }
+                if (Current.Gardens && Current.Level == 11)
+                {
+                    if (voyage.Complete(Page) != Canals.LevelCount) break;
+                    ToggleAlbum();
+                    if (!AlbumOpen || AlbumFocus != 11) break;
+                    MoveAlbum(1);
+                    if (AlbumFocus != 8) break;
+                    ToggleBook();
+                    if (AlbumOpen || BookOpen) break;
                 }
                 ++visited;
                 yield return null;
@@ -144,8 +215,9 @@ namespace Tideglass
         void Begin(int i, bool reset = false)
         {
             islands?.Dispose();
+            forecast = null;
             Current = voyage.Visit(Mathf.Clamp(i, 0, Canals.LevelCount - 1), reset);
-            BookOpen = MailOpen = false;
+            BookOpen = MailOpen = AlbumOpen = false;
             playback = null;
             confirmReset = false; tapArmed = hovering = None; pulseEnd = 0;
             islands = new Islands(Current, paint, view);
@@ -153,6 +225,7 @@ namespace Tideglass
             islands.SetView(overhead);
             islands.SetPennants(voyage.Pennants);
             hint = false; selected = -1; tipEnd = 0;
+            if (reset) SaveIsland();
         }
         void Message(string text) { note = text; tipEnd = Time.unscaledTime + 2.25f; }
         public void Turn(int i)
@@ -160,36 +233,68 @@ namespace Tideglass
             if (ChartOpen || BookOpen || Watching || Current.Solved || i < 0) return;
             int flow = Current.Connected, lit = Current.Lit, trouble = Current.Conflicts;
             confirmReset = false;
-            if (!Current.Turn(i)) { Message(T("Tento ostrov je pevný.", "This island is fixed.")); return; }
+            CancelForecast();
+            if (!Current.Turn(i))
+            {
+                if (Current.Gardens && Current.Driver(i) >= 0)
+                {
+                    selected = Current.Driver(i);
+                    hint = false;
+                    Message(T("Tento kanál poháňa označený kvet.", "The marked flower drives this channel."));
+                }
+                else Message(T("Tento ostrov je pevný.", "This island is fixed."));
+                return;
+            }
             selected = i; hint = false; tipEnd = 0;
             islands.Turn(i, 1);
             pulseEnd = Time.unscaledTime + .17f;
             if (!muted) PlayTurn(i, flow, lit, trouble);
             if (Current.Solved)
             {
-                bool newBest = voyage.Finish();
+                voyage.Finish();
                 islands.SetPennants(voyage.Pennants);
-                if (!checking && newBest)
-                {
-                    PlayerPrefs.SetInt(Canals.Record(Current.Level, Current.Chart), Current.Turns);
-                    PlayerPrefs.Save();
-                }
             }
+            SaveIsland(Current.Solved);
         }
         public void Undo()
         {
             if (ChartOpen || BookOpen || Watching) return;
             confirmReset = false;
+            if (Forecasting) { CancelForecast(); return; }
             int i = Current.Undo();
             if (i < 0) return;
             hint = false; tipEnd = 0; selected = i; islands.Turn(i, -1);
+            SaveIsland();
             if (!muted) sound.PlayOneShot(rattle, .66f);
+        }
+        private Canals forecast;
+        private Canals Shown => forecast ?? Current;
+        public bool Forecasting => forecast != null;
+
+        public void CancelForecast()
+        {
+            if (!Forecasting) return;
+            islands.Preview(Current, selected, -1);
+            forecast = null;
+            tipEnd = 0;
+            tapArmed = hovering = None;
         }
         public void Suggest()
         {
             if (Current.Solved || ChartOpen || BookOpen || Watching) return;
-            Current.MarkHint();
             confirmReset = false;
+            if (Forecasting) { CancelForecast(); return; }
+            if (hint)
+            {
+                forecast = Current.Forecast(selected);
+                if (forecast == null) return;
+                islands.Preview(forecast, selected, 1);
+                if (!muted) sound.PlayOneShot(rattle, .47f);
+                tipEnd = 0;
+                return;
+            }
+            Current.MarkHint();
+            SaveIsland();
             selected = Current.Hint();
             hint = true;
             Message(HintText);
@@ -209,6 +314,7 @@ namespace Tideglass
         public void ShowChart()
         {
             if (BookOpen || Watching) return;
+            CancelForecast();
             voyage.Toggle();
             if (ChartOpen) UpdateStamps();
             tipEnd = 0;
@@ -229,7 +335,8 @@ namespace Tideglass
         }
         public void Replay()
         {
-            if (ChartOpen || BookOpen || Watching || Current.Turns == 0) return;
+            if (ChartOpen || BookOpen || Watching || Current.Turns == 0 && !Current.Assisted) return;
+            CancelForecast();
             if (confirmReset && Time.unscaledTime < tipEnd || Current.Solved)
             {
                 Begin(Current.Level, true);
@@ -244,6 +351,7 @@ namespace Tideglass
             int next = voyage.Unfinished(Page, Current.Level + 1);
             if (next >= 0) { Begin(next); return; }
             if (Current.Keepers) { ToggleMail(); return; }
+            if (Current.Gardens) { ToggleAlbum(); return; }
             SeaChart onward = (SeaChart)((int)Page + 1);
             ShowChart();
             SwitchPage(onward);
@@ -253,15 +361,17 @@ namespace Tideglass
         void Sound()
         {
             muted = !muted;
+            SaveSetting("sound", !muted);
             if (!muted) sound.PlayOneShot(click);
             else sound.Stop();
         }
-        void Language() { slovak = !slovak; tipEnd = 0; confirmReset = false; }
+        void Language() { slovak = !slovak; SaveSetting("sk", slovak); tipEnd = 0; confirmReset = false; }
         void SelectCell(int dir)
         {
             if (ChartOpen) { voyage.Focus(dir, Columns); return; }
             if (Current.Solved) return;
-            int j = selected < 0 ? 1 : Current.Neighbour(selected, dir);
+            CancelForecast();
+            int j = selected < 0 ? (Current.Gardens ? Current.FirstFlower : 1) : Current.Neighbour(selected, dir);
             if (j >= 0) { selected = j; hint = false; tipEnd = 0; confirmReset = false; }
         }
         void Confirm()
@@ -272,15 +382,16 @@ namespace Tideglass
             else Turn(selected);
         }
         const int None = -1, Map = 0, Audio = 1, Lang = 2, Back = 3, Help = 4, Reset = 5, Next = 6, Close = 7, Card = 8, Calm = 20, Tide = 21,
-            Keepers = 22, Book = 23, Motion = 24, Watch = 25, EndWatch = 26, Play = 27,
-            Earlier = 28, Later = 29, Perspective = 30, Mail = 31, PrevLetter = 32,
-            NextLetter = 33, LetterRow = 34, Water = 40;
+            Keepers = 22, Garden = 23, Book = 24, Motion = 25, Watch = 26, EndWatch = 27, Play = 28,
+            Earlier = 29, Later = 30, Perspective = 31, Mail = 32, PrevLetter = 33,
+            NextLetter = 34, LetterRow = 35, Large = 38, Rehearse = 39, Water = 40;
         int tapArmed = None, hovering = None;
         bool confirmReset;
         float pulseEnd;
         int Target(Vector2 screen)
         {
-            var p = new Vector2(screen.x / Scale, H - screen.y / Scale);
+            var p = new Vector2((screen.x - Safe.x) / Scale, H - (screen.y - Safe.y) / Scale);
+            if (AlbumOpen) return AlbumTarget(p);
             if (MailOpen) return MailTarget(p);
             if (BookOpen || Watching) return LogTarget(p);
             if (ChartOpen)
@@ -293,16 +404,18 @@ namespace Tideglass
             }
             for (int id = Map; id <= Reset; ++id) if (KeyBox(id).Contains(p)) return id;
             if (KeyBox(Book).Contains(p)) return Book;
+            if (Forecasting && PlayHintBox.Contains(p)) return Rehearse;
             if (Current.Solved) return NextBox.Contains(p) ? Next : WatchBox.Contains(p) ? Watch : None;
             if (p.y < HeaderY || p.y > H - FooterY || ShowTip && TipBox.Contains(p)) return None;
             int index = SignalAt(p);
+            if (index < 0 && Current.Gardens) index = FlowerAt(p);
             if (index < 0) index = islands.Pick(screen);
             return index < 0 ? None : Water + index;
         }
         bool Enabled(int id) => id switch
         {
-            Back => Current.Turns > 0,
-            Reset => Current.Turns > 0,
+            Back => Forecasting || Current.Turns > 0,
+            Reset => Current.Turns > 0 || Current.Assisted,
             Help => !Current.Solved,
             Watch => voyage.CanWatch,
             Earlier => Watching && Current.Turns > 0,
@@ -319,10 +432,14 @@ namespace Tideglass
                 case Calm: SwitchPage(false); break;
                 case Tide: SwitchPage(true); break;
                 case Keepers: SwitchPage(SeaChart.Keepers); break;
+                case Garden: SwitchPage(SeaChart.Gardens); break;
+                case Large: ToggleType(); break;
+                case Rehearse: if (Forecasting) Turn(selected); break;
                 case Book: ToggleBook(); break;
                 case Motion: SetMotion(!still); break;
                 case Perspective: ToggleView(); break;
                 case Mail: ToggleMail(); break;
+                case Album: ToggleAlbum(); break;
                 case PrevLetter: MoveMail(3); break;
                 case NextLetter: MoveMail(1); break;
                 case Watch: StartWatch(); break;
@@ -335,9 +452,14 @@ namespace Tideglass
                 case Back: Undo(); break;
                 case Help: Suggest(); break;
                 case Reset: Replay(); break;
-                case Next: Continue(); break;
+                case Next: if (AlbumOpen) OpenGarden(); else Continue(); break;
                 default:
-                    if (id >= Water) Turn(id - Water);
+                    if (id >= Specimen && id<Specimen+Canals.LevelCount && AlbumOpen)
+                    {
+                        AlbumFocus=id-Specimen;
+                        if (!muted) sound.PlayOneShot(rattle,.32f);
+                    }
+                    else if (id >= Water && id < Album) Turn(id - Water);
                     else if (id >= LetterRow && id < LetterRow+3) OpenDelivery(id-LetterRow);
                     else if (id >= Card && id < Card+Canals.LevelCount) SailTo(id - Card);
                     break;
@@ -371,6 +493,7 @@ namespace Tideglass
             if (checking) return;
 #endif
             if (Current == null) return;
+            Measure();
             if (Time.unscaledTime >= tipEnd) confirmReset = false;
             ReadPointer();
             var k = Keyboard.current;
@@ -387,9 +510,17 @@ namespace Tideglass
             bool bookKey = k?.jKey.wasPressedThisFrame == true || g?.leftShoulder.wasPressedThisFrame == true;
             bool watchKey = k?.pKey.wasPressedThisFrame == true;
             bool motionKey = k?.vKey.wasPressedThisFrame == true;
-            if (!ChartOpen && (k?.cKey.wasPressedThisFrame == true || g?.rightStickButton.wasPressedThisFrame == true))
+            if (k?.gKey.wasPressedThisFrame == true) ToggleType();
+            else if (Forecasting && close) CancelForecast();
+            else if (!ChartOpen && (k?.cKey.wasPressedThisFrame == true || g?.rightStickButton.wasPressedThisFrame == true))
                 ToggleView();
             else if (!ChartOpen && k?.fKey.wasPressedThisFrame == true) Language();
+            else if (AlbumOpen)
+            {
+                if (close || open || bookKey || k?.aKey.wasPressedThisFrame == true) ToggleAlbum();
+                else if (dir >= 0) MoveAlbum(dir);
+                else if (confirm) OpenGarden();
+            }
             else if (MailOpen)
             {
                 if (close || open || bookKey || k?.aKey.wasPressedThisFrame == true) ToggleMail();
@@ -405,6 +536,8 @@ namespace Tideglass
                 else if (k?.mKey.wasPressedThisFrame == true) Sound();
                 AdvanceWatch();
             }
+            else if (!ChartOpen && Current.Gardens && (k?.aKey.wasPressedThisFrame == true ||
+                BookOpen && g?.rightShoulder.wasPressedThisFrame == true)) ToggleAlbum();
             else if (!ChartOpen && Current.Keepers && (k?.aKey.wasPressedThisFrame == true ||
                 BookOpen && g?.rightShoulder.wasPressedThisFrame == true)) ToggleMail();
             else if (BookOpen)
@@ -412,6 +545,10 @@ namespace Tideglass
                 if (close || open || confirm || bookKey) ToggleBook();
                 else if (watchKey || west) StartWatch();
                 else if (motionKey || g?.buttonNorth.wasPressedThisFrame == true) SetMotion(!still);
+                else if (dir == 1) ToggleType();
+                else if (dir == 3) Sound();
+                else if (dir == 0) Language();
+                else if (dir == 2) ToggleView();
                 else if (k?.mKey.wasPressedThisFrame == true) Sound();
             }
             else if (open || close && ChartOpen) ShowChart();
@@ -437,8 +574,8 @@ namespace Tideglass
                 else if (k?.escapeKey.wasPressedThisFrame == true) { confirmReset = false; tipEnd = 0; }
             }
             int pointed = hovering >= Water ? hovering - Water : -1;
-            int marked = Watching ? playback.Next : !hint && Current.Partner(pointed) >= 0 ? pointed : selected;
-            islands.Tick(Time.time, marked, (HeaderY + 5) * Scale, (FooterY + 39) * Scale);
+            int marked = Watching ? playback.Next : !hint && Current.CanTurn(pointed) ? pointed : selected;
+            islands.Tick(Time.time, marked, TopClearance, BottomClearance);
 #if UNITY_WEBGL && !UNITY_EDITOR
             ReportChanges();
 #endif

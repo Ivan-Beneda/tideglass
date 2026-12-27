@@ -12,6 +12,7 @@ namespace Tideglass
         {
             overhead = !overhead;
             islands.SetView(overhead);
+            SaveSetting("top", overhead);
             tapArmed = hovering = None;
             if (!BookOpen && !Watching && !Current.Solved)
                 Message(overhead ? T("Pohľad zhora.", "Overhead view.") : T("Šikmý pohľad.", "Angled view."));
@@ -35,23 +36,18 @@ namespace Tideglass
 
         private void FirstLandfall()
         {
-            if (!checking)
-            {
-                for (int c = 0; c < Canals.ChartCount; c++)
-                    for (int i = 0; i < Canals.LevelCount; i++)
-                    {
-                        var chart = (SeaChart)c;
-                        voyage.RestoreRecord(chart, i, PlayerPrefs.GetInt(Canals.Record(i, chart), 0));
-                    }
-            }
             string mode = Query("mode"), bay = Query("bay");
             still = Query("motion") == "reduce";
             overhead = Query("view") == "top";
 #if UNITY_WEBGL && !UNITY_EDITOR
             if (Query("motion") == "") still = TideglassPrefersLessMotion() != 0;
 #endif
+            int last = LoadLocal(Query("lang"));
 #if UNITY_STANDALONE_WIN && !UNITY_EDITOR
             var args = Environment.GetCommandLineArgs();
+            if (Array.IndexOf(args, "-tide-gardens") >= 0) mode = "gardens";
+            if (Array.IndexOf(args, "-tide-top") >= 0) overhead = true;
+            if (Array.IndexOf(args, "-tide-large") >= 0) largeType = true;
             if (Array.IndexOf(args, "-tide-keepers") >= 0) mode = "keepers";
             if (Array.IndexOf(args, "-tide-high") >= 0) mode = "tide";
             if (Array.IndexOf(args, "-tide-still") >= 0) still = true;
@@ -61,9 +57,13 @@ namespace Tideglass
             if (k >= 0 && k + 1 < args.Length) bay = args[k + 1];
             if (checking) { mode = bay = ""; }
 #endif
-            voyage.SetPage(mode == "keepers" ? SeaChart.Keepers : mode == "tide" ? SeaChart.HighTide : SeaChart.Islands);
+            bool resume = mode == "" && bay == "" && last >= 0;
+            voyage.SetPage(resume ? (SeaChart)(last / Canals.LevelCount) :
+                mode == "gardens" ? SeaChart.Gardens : mode == "keepers" ? SeaChart.Keepers :
+                mode == "tide" ? SeaChart.HighTide : SeaChart.Islands);
             int level = int.TryParse(bay, out int requested) && requested >= 1 && requested <= Canals.LevelCount
                 ? requested - 1 : Mathf.Max(0, voyage.Unfinished(Page));
+            if (resume && voyage.Peek(last % Canals.LevelCount)?.Solved == false) level = last % Canals.LevelCount;
             Begin(level);
         }
 
@@ -82,6 +82,7 @@ namespace Tideglass
         public void SetMotion(bool reduce)
         {
             motionChosen = true;
+            SaveSetting("still", reduce);
             still = reduce;
             islands?.SetStill(still);
             if (!BookOpen && !Watching && !Current.Solved)
@@ -92,8 +93,9 @@ namespace Tideglass
         public void ToggleBook()
         {
             if (Watching || ChartOpen) return;
+            CancelForecast();
             BookOpen = !BookOpen;
-            MailOpen = false;
+            MailOpen = AlbumOpen = false;
             tapArmed = hovering = None;
             confirmReset = false;
             tipEnd = 0;
@@ -115,7 +117,8 @@ namespace Tideglass
 
         public void StartWatch()
         {
-            if (Watching || !voyage.CanWatch) return;
+            if (Watching || AlbumOpen || !voyage.CanWatch) return;
+            CancelForecast();
             playback = voyage.Watch();
             beforeWatch = selected;
             resumeBook = BookOpen;

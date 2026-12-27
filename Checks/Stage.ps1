@@ -1,6 +1,6 @@
 # Make an isolated release copy. No changes go back to the development project.
 [CmdletBinding()]
-param([Parameter(Mandatory)][string]$Destination)
+param([Parameter(Mandatory)][string]$Destination, [switch]$Review)
 $ErrorActionPreference = 'Stop'
 $root = [IO.Path]::GetFullPath((Split-Path $PSScriptRoot))
 $dest = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Destination)
@@ -10,8 +10,14 @@ if ($dest.Length -gt 100) { Write-Warning 'Prefer a shorter root. Long URP paths
 if (Test-Path -LiteralPath (Join-Path $root 'Assets/csc.rsp')) {
     throw 'Existing compiler configuration needs to be merged before staging.'
 }
+$include = @('Assets','Packages','ProjectSettings','Checks/Package.ps1','PLAY.txt')
+if ($Review) {
+    # Explicit file list keeps captures, previous builds and node_modules out.
+    $include += @('Checks/Editor/PlayerReview.cs','Checks/Privacy.ps1','Checks/Checks.csproj','Checks/Program.cs',
+        'Web/index.html','Web/browser.mjs','Web/serve.mjs','Web/Publish.ps1','Web/package.json','Web/package-lock.json')
+}
 # Enumerate first so a nested destination cannot copy itself.
-$files = @(foreach ($name in @('Assets','Packages','ProjectSettings','Checks/Package.ps1','PLAY.txt')) {
+$files = @(foreach ($name in $include) {
     $source = Get-Item -LiteralPath (Join-Path $root $name)
     if ($source.PSIsContainer) { Get-ChildItem -LiteralPath $source.FullName -Recurse -File }
     else { $source }
@@ -29,4 +35,5 @@ $rsp = Join-Path $dest 'Assets/csc.rsp'
 $option = '-pathmap:"' + $dest + '=/_/Tideglass"'
 [IO.File]::WriteAllText($rsp, $option + [char]10, [Text.UTF8Encoding]::new($false))
 if ([IO.File]::ReadAllText($rsp).Trim() -cne $option) { throw 'Compiler configuration mismatch' }
-Write-Host 'The release copy is ready for TideBuild.Desktop.'
+if ($Review) { Write-Host 'Review copy ready for the Editor, Windows and WebGL checks.' }
+else { Write-Host 'The release copy is ready for TideBuild.Desktop.' }

@@ -128,6 +128,9 @@ namespace Tideglass
             if (vertices.Count > 65500) mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
             mesh.SetVertices(vertices); mesh.SetTriangles(indices, 0); mesh.SetColors(colors); mesh.SetNormals(normals);
             mesh.RecalculateBounds();
+            // The simulation reads the canal graph. The vertex buffers
+            // themselves stay on the GPU until the bay is replaced.
+            mesh.UploadMeshData(true);
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             var renderer = go.AddComponent<MeshRenderer>();
             renderer.sharedMaterial = material;
