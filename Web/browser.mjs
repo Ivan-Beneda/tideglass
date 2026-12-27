@@ -7,19 +7,26 @@ import { serve } from './serve.mjs';
 
 const external = process.env.QA_BASE?.replace(/\/$/, '');
 const capture = process.env.CAPTURE;
+let browser;
+test.after(async () => { await browser?.close(); });
+
 async function appearance(play, options = {}) {
   const server = external ? null : await serve();
   const url = external
     ? external + '/play/tideglass/'
     : 'http://127.0.0.1:' + server.address().port + '/';
-  const browser = await chromium.launch({
-    channel: process.env.CHANNEL || undefined,
-    args: ['--enable-unsafe-swiftshader'],
-  });
+  // One browser process, a clean temporary storage context for every case.
+  let p;
   try {
+    if (!browser?.isConnected()) {
+      browser = await chromium.launch({
+        channel: process.env.CHANNEL || undefined,
+        args: ['--enable-unsafe-swiftshader'],
+      });
+    }
     const errors = [];
     const width = options.width || 1200;
-    const p = await browser.newPage({
+    p = await browser.newPage({
       viewport: { width, height: options.height || 860 },
       hasTouch: !!options.touch,
       isMobile: !!options.touch,
@@ -27,6 +34,7 @@ async function appearance(play, options = {}) {
       reducedMotion: 'reduce',
     });
     p.setDefaultTimeout(75000);
+    p.setDefaultNavigationTimeout(150000);
     p.on('dialog', async (d) => {
       errors.push(d.message().slice(0, 200));
       await d.dismiss();
@@ -111,8 +119,11 @@ async function appearance(play, options = {}) {
       await p.waitForTimeout(400);
     };
     if (!options.fail) {
-      await p.goto(url + '?lang=' + (options.lang || 'sk') + (options.tide ? '&mode=tide' : ''));
-      await p.locator('body[data-ready=true]').waitFor();
+      const query = new URLSearchParams({ lang: options.lang || 'sk' });
+      if (options.tide || options.mode) query.set('mode', options.mode || 'tide');
+      if (options.bay) query.set('bay', options.bay);
+      await p.goto(url + '?' + query);
+      await p.locator('body[data-ready=true]').waitFor({ timeout: 150000 });
       const s = await until('first island', (v) => v.amber(v.heading), options.name);
       assert.equal(await p.locator('html').getAttribute('lang'), options.lang || 'sk');
       assert.equal(
@@ -120,11 +131,20 @@ async function appearance(play, options = {}) {
         true
       );
       await canvas.focus();
-      await play({ p, s, key, until, tap, screenshot });
+      const status = async (target) => {
+        try {
+          await p.waitForFunction((term) => document.querySelector('#tide-status')?.textContent?.includes(term),
+            target, { timeout: 12500 });
+        } catch {
+          await screenshot('status-failure-' + width);
+          assert.fail(JSON.stringify({ target, observed: await p.locator('#tide-status').textContent(), errors }));
+        }
+      };
+      await play({ p, s, key, until, tap, screenshot, status });
       assert.deepEqual(errors, []);
     } else await play({ p, url });
   } finally {
-    await browser.close();
+    await p?.context().close();
     server?.closeAllConnections();
     server?.close();
   }
@@ -212,6 +232,7 @@ test('High tide, turning both linked islands, undo, switching voyages and keepin
       await until('second board needs two turns', (v) => !v.amber(v.next) && v.navy(v.dock));
       await key('t');
       await until('chart on other voyage', (v) => v.navy(v.chartPixel) && !v.amber(v.heading));
+      await key('t');
       await key('Enter');
       await until('original voyage', (v) => v.amber(v.heading));
       await key('t');
@@ -236,7 +257,7 @@ test('Touch voyage tab, pick first island and tap its right-hand partner', () =>
       await until('chart', (v) => !v.amber(v.heading) && v.navy(v.chartPixel));
       const h = Math.min(716, s.h / s.scale - 18);
       const top = (s.h - h * s.scale) / 2;
-      await tap(s.w * 0.6, top + 36 * s.scale);
+      await tap(s.w * 0.42, top + 36 * s.scale);
       await screenshot('linked-portrait');
       await tap(s.w * 0.25, top + (76 + (h - 111) / 12) * s.scale);
       await until('Twins', (v) => v.amber(v.heading), 'linked-phone');
@@ -253,6 +274,242 @@ test('Touch voyage tab, pick first island and tap its right-hand partner', () =>
       await until('a single touch turns both', (v) => v.amber(v.next), 'linked-phone-win');
     },
     { width: 390, height: 804, touch: true, lang: 'en' }
+  ));
+
+test('Keepers, separate streams, seals and a reversible playback board', () =>
+  appearance(
+    async ({ key, status, screenshot, p }) => {
+      await status('Two lanterns');
+      await status('Motion off');
+      await key('ArrowRight');
+      await status('B1.');
+      await key('Enter');
+      await status('Turns 1.');
+      await key('ArrowDown');
+      await key('ArrowDown');
+      await status('B3.');
+      await key('Enter');
+      await status('Solved.');
+      await status('Beacons 2/2');
+      await screenshot('keepers-win');
+      await key('j');
+      await status('Ship’s log.');
+      await status('Our post boat casts off');
+      await status('Best 2.');
+      await screenshot('gold-seal');
+      await key('p');
+      await status('Replay. 0 of 2. Paused.');
+      await key('ArrowRight');
+      await status('Replay. 1 of 2.');
+      await screenshot('replay-step');
+      await key('ArrowRight');
+      await status('Replay. 2 of 2.');
+      await key('ArrowLeft');
+      await status('Replay. 1 of 2.');
+      await key('Escape');
+      await status('Ship’s log.');
+      await key('Escape');
+      await status('Solved.');
+      await key('z');
+      await status('Turns 1.');
+      await key('r');
+      await status('Press reset again');
+      await key('r');
+      await status('Turns 0.');
+      await key('j');
+      await status('Best 2.');
+      await key('Escape');
+      await key('f');
+      await status('Dva lampáše');
+      assert.equal(await p.locator('html').getAttribute('lang'), 'sk');
+      assert.match(await p.locator('#controls').textContent(), /Ťukni/);
+    },
+    { name: 'keepers', mode: 'keepers', lang: 'en', width: 1280, height: 800 }
+  ));
+
+test('Touch gate, overhead rotation, mixed water, motion preference and film controls', () =>
+  appearance(
+    async ({ s, tap, screenshot, status, p }) => {
+      await status('Stavidlo');
+      await status('Pohyb vypnutý');
+      await status('Majáky 1/2');
+      await tap(s.w - (s.margin + 134.5) * s.scale, (s.margin + 25) * s.scale);
+      await status('Lodný denník.');
+      const top = (s.h - 458 * s.scale) / 2;
+      await tap(s.w / 2, top + 225 * s.scale);
+      await status('Mirina pošta.');
+      await screenshot('keeper-mail-phone');
+      await tap(s.w - 43 * s.scale, top + 33 * s.scale);
+      await status('Lodný denník.');
+      await tap(s.w / 2, top + 414 * s.scale);
+      await status('Pohľad zhora.');
+      await screenshot('keepers-journal-phone');
+      await tap(s.w - 43 * s.scale, top + 33 * s.scale);
+      await status('Šípka musí smerovať');
+      // Column C, row 1 in the 86-degree overhead camera. Confirm that
+      // turning twice opens a gate even when the pipe looks fully aligned.
+      const k = 4 * 2.06 * .5;
+      const ortho = Math.max(k * 1.615 + .54, (k * 1.065 + .185) * s.h / s.w);
+      const pixel = s.h / (ortho * 2);
+      const pitch = 86 * Math.PI / 180;
+      const x = s.w / 2 + 1.03 * pixel;
+      const y = s.h / 2 - pixel * (3.09 * Math.sin(pitch) + .13 * Math.cos(pitch));
+      await screenshot('overhead-phone');
+      await tap(x,y);
+      await status('Ťahy 1.');
+      await tap(x,y);
+      await status('Hotovo.');
+      await status('Majáky 2/2');
+      await screenshot('keepers-phone-win');
+      await tap(s.w / 2, s.h / 2 + 101 * s.scale);
+      await status('Záznam. 0 z 2.');
+      await tap(s.w - 49 * s.scale, s.h - (s.margin + 25) * s.scale);
+      await status('Záznam. 1 z 2.');
+      await tap(s.w - (s.margin + 25) * s.scale, (s.margin + 25) * s.scale);
+      await status('Hotovo.');
+      await tap(s.w / 2, s.h / 2 + 44 * s.scale);
+      await status('Suchý dok.');
+      await status('Oddeľ vodu');
+      await screenshot('mixed-phone');
+      await p.emulateMedia({ reducedMotion: 'no-preference' });
+      await status('Pohyb zapnutý');
+      await p.setViewportSize({ width: 320, height: 668 });
+      await p.waitForTimeout(740);
+      await screenshot('mixed-tiny');
+    },
+    { name: 'gate-phone', mode: 'keepers', bay: 4, touch: true, width: 390, height: 804 }
+  ));
+
+test('Chart selects the last Keepers puzzle by touch, then enters the guide in landscape', () =>
+  appearance(
+    async ({ s, tap, key, screenshot, status, p }) => {
+      await tap(69 * s.scale, 29 * s.scale);
+      await status('Chart.');
+      const h = Math.min(716, s.h / s.scale - 18);
+      const top = (s.h - h * s.scale) / 2;
+      await tap(s.w * .69, top + 36 * s.scale);
+      await status('Keepers.');
+      await screenshot('keeper-chart-phone');
+      await tap(s.w * .74, top + (76 + (h - 111) * 5.5 / 6) * s.scale);
+      await status('Home waters.');
+      await status('Beacons 0/2');
+      await screenshot('keeper-final-phone');
+      await key('c');
+      await status('Overhead view.');
+      await screenshot('keeper-final-close');
+      await key('h');
+      await status('B1.');
+      await key('Enter');
+      await status('Turns 1.');
+      await p.setViewportSize({ width: 840, height: 385 });
+      await p.waitForTimeout(850);
+      await key('j');
+      await status('Ship’s log.');
+      await screenshot('keeper-landscape-log');
+      await key('Escape');
+      await key('l');
+      await status('Chart.');
+      await key('t');
+      await status('Islands.');
+      await key('Escape');
+      await status('Keepers.');
+      await status('Turns 1.');
+    },
+    { name: 'tiny-first', touch: true, lang: 'en', width: 320, height: 668 }
+  ));
+
+test('Touch mail wraps across chapters and takes the boat to the selected island', () =>
+  appearance(
+    async ({ s, tap, screenshot, status }) => {
+      const top = (s.h - 458 * s.scale) / 2;
+      const mail = async () => {
+        await tap(s.w - (s.margin + 134.5) * s.scale, (s.margin + 25) * s.scale);
+        await status('Ship’s log.');
+        await tap(s.w / 2, top + 225 * s.scale);
+        await status('Mira’s mail.');
+      };
+      await mail();
+      await status('The post boat.');
+      await tap((s.margin + 40) * s.scale, top + 92 * s.scale);
+      await status('Homeward.');
+      await screenshot('homeward-mail-phone');
+      await tap(s.w / 2, top + 333 * s.scale);
+      await status('Home waters.');
+      await status('Flow 2 of 36.');
+      await mail();
+      await status('Homeward.');
+      await tap(s.w - (s.margin + 40) * s.scale, top + 92 * s.scale);
+      await status('The post boat.');
+      await tap(s.w / 2, top + 249 * s.scale);
+      await status('Headwind.');
+      await status('Turns 0.');
+    },
+    { touch: true, mode: 'keepers', lang: 'en', width: 375, height: 812 }
+  ));
+
+test('Post boat deliveries, chart progress after reload and sound settings', () =>
+  appearance(
+    async ({ key, p, status, screenshot }) => {
+      await status('Two lanterns.');
+      await key('m');
+      await status('Sound on.');
+      await key('h');
+      await key('Enter');
+      await status('Turns 1.');
+      await key('h');
+      await key('Enter');
+      await status('Solved.');
+      await key('a');
+      await status('Mira’s mail.');
+      await status('Delivered 1 of 12.');
+      await screenshot('keeper-mail');
+      await key('ArrowRight');
+      await status('The sluice.');
+      await key('ArrowDown');
+      await status('Dry dock.');
+      await key('Enter');
+      await status('Keep sun and moon water separate.');
+      await key('j');
+      await status('Ship’s log.');
+      await key('Escape');
+      await key('m');
+      await status('Sound off.');
+      // A fresh start chooses the first uncompleted bay in this chart.
+      await p.reload();
+      await p.locator('body[data-ready=true]').waitFor();
+      await status('Headwind.');
+      await status('Turns 0.');
+      await p.locator('#islands').focus();
+      await key('q');
+      await status('Two lanterns.');
+      await key('j');
+      await status('Best 2.');
+      await key('a');
+      await status('Delivered 1 of 12.');
+    },
+    { mode: 'keepers', lang: 'en', width: 1200, height: 750 }
+  ));
+
+test('Home waters, all 48 steps of the last Keepers course, then back to the earliest missing letter', () =>
+  appearance(
+    async ({ key, p, status, screenshot }) => {
+      await status('Domov.');
+      for (let i = 1; i <= 48; i++) {
+        await key('h');
+        await key('Enter');
+        await status('Ťahy ' + i + '.');
+        if (i === 42) {
+          await p.mouse.click(15, 236);
+          await screenshot('keepers-sailing');
+        }
+      }
+      await status('Hotovo.');
+      await status('Majáky 2/2');
+      await screenshot('homecoming');
+      await key('Enter');
+      await status('Dva lampáše.');
+    },
+    { mode: 'keepers', lang: 'sk', bay: 12, width: 1440, height: 900 }
   ));
 
 test('Recoverable loader failure with an accessible retry', () =>

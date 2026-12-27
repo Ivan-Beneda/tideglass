@@ -3,26 +3,36 @@ using System.Collections.Generic;
 
 namespace Tideglass
 {
+    public enum SeaChart { Islands, HighTide, Keepers }
+
     // One bit per open port, clockwise from North. The core has no Unity dependencies.
-    public sealed class Canals
+    public sealed partial class Canals
     {
         public const int LevelCount = 12;
         public readonly int Size;
         public readonly int Level;
-        public readonly bool Tide;
+        public const int ChartCount = 3;
+        public readonly SeaChart Chart;
+        public bool Tide => Chart == SeaChart.HighTide;
+        public bool Keepers => Chart == SeaChart.Keepers;
         public readonly int[] Depth;
         public int Pairs { get; private set; }
         private readonly int[] partners, signals;
         public int Partner(int i) => CanTurn(i) ? partners[i] : -1;
         public int Signal(int i) => CanTurn(i) ? signals[i] : 0;
         public static string Record(int level, bool tide) => (tide ? "best.tide." : "best.") + level;
+        public static string Record(int level, SeaChart chart) => chart == SeaChart.Keepers
+            ? "best.keepers." + level : Record(level, chart == SeaChart.HighTide);
         public readonly int[] Ports;
         public readonly bool[] Wet;
         public readonly bool[] Fixed;
         public int Connected { get; private set; }
         public int Leaks { get; private set; }
         public int Turns => undo.Count;
-        public bool Solved => Connected == Ports.Length && Leaks == 0;
+        public bool Assisted { get; private set; }
+        public void MarkHint() { if (!Solved) Assisted = true; }
+        public int[] Moves() => undo.ToArray();
+        public bool Solved => Connected == Ports.Length && Leaks == 0 && Conflicts == 0;
         public readonly int Par;
         private readonly int[] initial, solution;
         private readonly List<int> undo = new List<int>();
@@ -34,11 +44,15 @@ namespace Tideglass
             return (int)((seed >> 8) % (uint)n);
         }
 
-        public Canals(int level, bool tide = false)
+        public Canals(int level, bool tide = false) : this(level, tide ? SeaChart.HighTide : SeaChart.Islands) { }
+
+        public Canals(int level, SeaChart chart)
         {
+            if ((uint)chart >= ChartCount) throw new ArgumentOutOfRangeException(nameof(chart));
             if (level < 0 || level >= LevelCount) throw new ArgumentOutOfRangeException(nameof(level));
             Level = level;
-            Tide = tide;
+            Chart = chart;
+            bool tide = Tide;
             Size = 3 + level / 3;
             Ports = new int[Size * Size];
             Wet = new bool[Ports.Length];
@@ -47,6 +61,26 @@ namespace Tideglass
             signals = new int[Ports.Length];
             Depth = new int[Ports.Length];
             for (int i = 0; i < partners.Length; i++) partners[i] = -1;
+            if (Keepers)
+            {
+                Currents = new int[Ports.Length];
+                Inlet = new int[Ports.Length];
+                Beacon = new int[Ports.Length];
+                Spring = new int[Ports.Length];
+                Blocked = new bool[Ports.Length];
+                var route = Routes[Level];
+                Trace(route);
+                solution = (int[])Ports.Clone();
+                openInlets = (int[])Inlet.Clone();
+                Refill();
+                if (!Solved) throw new InvalidOperationException("The two watercourses do not fill the bay.");
+                Par = Scatter(route);
+                initial = (int[])Ports.Clone();
+                initialInlets = (int[])Inlet.Clone();
+                Refill();
+                if (Solved) throw new InvalidOperationException("The bay must need at least one move.");
+                return;
+            }
             seed = (uint)((tide ? 49009 : 891) + level * 13493);
             BuildTree();
             solution = (int[])Ports.Clone();
@@ -117,6 +151,11 @@ namespace Tideglass
             Ports[i] = Rotate(Ports[i], steps);
             int j = partners[i];
             if (j >= 0) Ports[j] = Rotate(Ports[j], steps);
+            if (Keepers)
+            {
+                Inlet[i] = Rotate(Inlet[i], steps);
+                if (j >= 0) Inlet[j] = Rotate(Inlet[j], steps);
+            }
         }
 
         // Grow a randomized spanning tree by adding exactly one new cell at a time.
@@ -184,7 +223,9 @@ namespace Tideglass
         public void Reset()
         {
             Array.Copy(initial, Ports, Ports.Length);
+            if (Keepers) Array.Copy(initialInlets, Inlet, Inlet.Length);
             undo.Clear();
+            Assisted = false;
             Refill();
         }
 
@@ -196,7 +237,8 @@ namespace Tideglass
             int candidate = -1;
             for (int i = 0; i < Ports.Length; i++)
             {
-                if (Ports[i] == solution[i] || Fixed[i]) continue;
+                if (Fixed[i] || Ports[i] == solution[i] && (!Keepers || Inlet[i] == openInlets[i])) continue;
+                if (Keepers && Blocked[i]) return i;
                 if (Wet[i]) return i;
                 if (candidate == -1) candidate = i;
                 for (int d = 0; d < 4; d++)
@@ -213,6 +255,11 @@ namespace Tideglass
         {
             Array.Clear(Wet, 0, Wet.Length);
             Leaks = Connected = 0;
+            if (Keepers)
+            {
+                FillBothSprings();
+                return;
+            }
             Wet[0] = true;
             for (int i = 1; i < Depth.Length; i++) Depth[i] = -1;
             queue.Clear();

@@ -21,15 +21,17 @@ namespace Tideglass
         private Rect KeyBox(int id)
         {
             float x = Margin;
-            if (id == Map) return new Rect(x, x, Compact ? Mathf.Min(W - x * 2 - 114, 295) : 220, 54);
+            if (id == Map) return new Rect(x, x, Compact ? Mathf.Min(W - x * 2 - 164, 295) : 220, 54);
+            if (id == Book) return new Rect(W - x - 159, x, 49, 50);
             if (id == Audio) return new Rect(W - x - 104, x, 49, 50);
             if (id == Lang) return new Rect(W - x - 49, x, 49, 50);
             float step = (DockWidth + 6) / 3;
             return new Rect(Mid - DockWidth * .5f + (id - Back) * step, H - Margin - 49, step - 6, 48);
         }
         private Rect GaugeBox => Compact ? new Rect(Mid - 136, 73, 272, 35)
-            : new Rect(Mid - 76, Margin, 266, 54);
-        private bool ShowTip => hint || Time.unscaledTime < tipEnd || ((Current.Level == 0 || Current.Tide && Current.Level == 1) && Current.Turns == 0);
+            : new Rect(Mathf.Max(246, Mid - 133), Margin, 266, 54);
+        private bool ShowTip => hint || Time.unscaledTime < tipEnd || Current.Keepers && Current.Conflicts > 0 ||
+            (Current.Level == 0 || Current.Tide && Current.Level == 1 || Current.Keepers) && Current.Turns == 0;
         private Rect TipBox
         {
             get
@@ -42,11 +44,11 @@ namespace Tideglass
         private float ChartH => Mathf.Min(Compact ? 716 : 524, H - 2 * Margin);
         private Rect Panel => new Rect((W - ChartW) / 2, (H - ChartH) / 2, ChartW, ChartH);
         private Rect CloseBox => new Rect(Panel.xMax - 59, Panel.y + 13, 46, 46);
-        private Rect PageBox(bool tide)
+        private Rect PageBox(SeaChart page)
         {
-            float left = Compact ? 10 : 204;
-            float width = Mathf.Min(Compact ? 184 : 211, (ChartW - left - 76) * .5f);
-            return At(Panel, left + (tide ? width + 5 : 0), 13, width, 46);
+            float left = Compact ? 10 : 175;
+            float width = (ChartW - left - 83) / Canals.ChartCount;
+            return At(Panel, left + (int)page * (width + 5), 13, width, 46);
         }
         private Rect IslandBox(int i)
         {
@@ -55,13 +57,13 @@ namespace Tideglass
             float dy = (ChartH - 111) / (Canals.LevelCount / Columns);
             return new Rect(Panel.x + inset + i % Columns * dx, Panel.y + 76 + i / Columns * dy, dx - 8, dy - 7);
         }
-        private Rect WinBox => new Rect(Mid - Mathf.Min(W - 18, 406) * .5f, H * .5f - 115, Mathf.Min(W - 18, 406), 230);
-        private Rect NextBox => new Rect(WinBox.x + 22, WinBox.yMax - 73, WinBox.width - 44, 49);
-        private string IslandName(int i) => TidePage
+        private string IslandName(int i) => Page == SeaChart.Keepers
+            ? (slovak ? KeeperSlovak[i] : KeeperNames[i]) : TidePage
             ? (slovak ? TideSlovak[i] : TideNames[i]) : (slovak ? Slovak[i] : Names[i]);
-        private string Journey(bool tide) => tide ? T("Príliv","High tide") : T("Ostrovy","Islands");
+        private string Journey(SeaChart page) => page == SeaChart.Keepers ? T("Strážcovia","Keepers") :
+            page == SeaChart.HighTide ? T("Príliv","High tide") : T("Ostrovy","Islands");
         private static string Ordinal(int i) => (i + 1).ToString("00");
-        private int Best(int i) => PlayerPrefs.GetInt(Canals.Record(i, TidePage), 0);
+        private int Best(int i) => voyage.Best(Page, i);
         private string BestText(int i) => Best(i) > 0 ? Best(i).ToString() : "–";
         private static Rect Pad(Rect r, float d) => new Rect(r.x + d, r.y + d, r.width - 2*d, r.height - 2*d);
         private Rect Pixels(Rect r) => Rect.MinMaxRect(Mathf.Round(r.x * Scale), Mathf.Round(r.y * Scale),
@@ -88,6 +90,13 @@ namespace Tideglass
             label.fontStyle = bold ? FontStyle.Bold : FontStyle.Normal;
             label.alignment = align;
             label.normal.textColor = ink;
+            if (content.Length > 7 && (size * .72f * content.Length) > frame.width)
+            {
+                float width = label.CalcSize(new GUIContent(content)).x;
+                if (width > box.width - 1)
+                    label.fontSize = Mathf.Max(Mathf.RoundToInt(12 * Scale),
+                        Mathf.FloorToInt(label.fontSize * (box.width - 1) / width));
+            }
             GUI.Label(box, content, label);
         }
         // Sun-bleached enamel, deep water and a single signal-yellow flag.
@@ -162,6 +171,16 @@ namespace Tideglass
                         Stroke(x+7,y-7,3,7,2,tone); Stroke(x+10,y,-3,7,2,tone);
                     }
                     break;
+                case Book:
+                    for (int j = -1; j <= 1; j += 2)
+                    {
+                        float left = x + (j < 0 ? -12 : 1);
+                        Fill(new Rect(left,y-8,11,17),tone,2);
+                        Fill(new Rect(left+2,y-5,7,1.7f),back);
+                        Fill(new Rect(left+2,y-1,7,1.7f),back);
+                        Fill(new Rect(left+2,y+3,4,1.7f),back);
+                    }
+                    break;
                 case Help: Compass(x,y,tone,back); break;
                 case Reset:
                     for (int i = 0; i < 12; i++)
@@ -198,7 +217,7 @@ namespace Tideglass
             var tone = Surface(id,hot);
             var text = !Enabled(id) ? Muted : hot ? Deep : Paper;
             Plaque(r,tone,10);
-            if (id == Audio || id == Close)
+            if (id == Audio || id == Close || id == Book)
             {
                 Symbol(id,r.center,text,tone);
                 return;
@@ -212,7 +231,7 @@ namespace Tideglass
                 float x = r.x + 27, y = r.center.y;
                 Dot(x,y,18,Accent);
                 Text(new Rect(x-18,y-18,36,36),Ordinal(Current.Level),18,Deep);
-                string title = Journey(Current.Tide).ToUpperInvariant();
+                string title = Journey(Current.Chart).ToUpperInvariant();
                 Text(At(r,55,4,r.width - 86,21),Compact ? title : title + "  ·  L",14,Sea,Left);
                 Text(At(r,55,23,r.width - 61,27),IslandName(Current.Level),IslandName(Current.Level).Length > 15 ? 15 : Compact ? 17 : 18,text,Left);
                 Stroke(r.xMax-29,r.y+12,4,4,2f,Sea);
@@ -247,7 +266,7 @@ namespace Tideglass
             for (int i = 0; i < stamps.Length; i++)
             {
                 Canals board = voyage.Peek(i);
-                if (board == null) board = new Canals(i, TidePage);
+                if (board == null) board = new Canals(i, Page);
                 int cell = 12, size = cell * board.Size;
                 if (stamps[i] == null)
                 {
@@ -260,6 +279,8 @@ namespace Tideglass
                 var pixels = new Color32[size * size];
                 var turf = new Color32(169, 209, 94, 255);
                 var river = new Color32(35, 213, 248, 255);
+                var gold = new Color32(255, 139, 37, 255);
+                var crossed = new Color32(236, 58, 95, 255);
                 var sand = new Color32(252, 221, 130, 255);
                 var mud = new Color32(100, 63, 48, 255);
                 for (int p = 0; p < pixels.Length; ++p)
@@ -273,7 +294,9 @@ namespace Tideglass
                         (midX && (mask & (v < 6 ? 1 : 4)) != 0) ||
                         (midY && (mask & (u < 6 ? 8 : 2)) != 0);
                     if (board.Signal(tile) != 0 && u < 4 && v < 4) pixels[p] = new Color32(9,40,58,255);
-                    else if (canal) pixels[p] = board.Wet[tile] ? river : mud;
+                    else if (canal) pixels[p] = !board.Wet[tile] ? mud :
+                        !board.Keepers || board.Currents[tile] == Canals.Moon ? river :
+                        board.Currents[tile] == Canals.Sun ? gold : crossed;
                     else if (u == 0 || u == 11 || v == 0 || v == 11) pixels[p] = sand;
                     else pixels[p] = turf;
                 }
@@ -292,7 +315,7 @@ namespace Tideglass
             var r = GaugeBox;
             Plaque(r,Ink,10);
             float progress = (float)Current.Connected / Current.Ports.Length;
-            bool pulse = Time.unscaledTime < pulseEnd;
+            bool pulse = !still && Time.unscaledTime < pulseEnd;
             string flow = Current.Connected + " / " + Current.Ports.Length;
             if (Compact)
             {
@@ -316,7 +339,8 @@ namespace Tideglass
         private static readonly Color[] Enamel = {
             Paper, Accent, Sea, new Color32(255,154,119,255), new Color32(206,184,255,255)
         };
-        private string HintText => Current.Partner(selected) < 0
+        private string HintText => Current.Keepers && selected >= 0 && Current.Inlet[selected] != 0
+            ? T("Otoč stavidlo v žltom ráme.", "Turn the gate in the yellow frame.") : Current.Partner(selected) < 0
             ? T("Otoč zvýraznený ostrov.", "Turn the highlighted island.")
             : T("Otoč jeden z ostrovov s písmenom ", "Turn either island marked ") + SignalNames[Current.Signal(selected)] + ".";
         private float BadgeSize => (Compact && Current.Size >= 5) || Current.Size == 6 ? 20 : 24;
@@ -328,14 +352,14 @@ namespace Tideglass
         }
         private int SignalAt(Vector2 p)
         {
-            if (Current.Tide)
+            if (Current.Pairs > 0)
                 for (int i = 0; i < Current.Ports.Length; i++)
                     if (Current.Signal(i) > 0 && Pad(SignalBox(i), -1).Contains(p)) return i;
             return -1;
         }
         private void Signals()
         {
-            if (!Current.Tide || Current.Solved) return;
+            if (Current.Pairs == 0 || Current.Solved) return;
             int hot = Current.Signal(hovering - Water);
             if (hint || hot == 0) hot = Current.Signal(selected);
             for (int i = 0; i < Current.Ports.Length; i++)
@@ -352,34 +376,27 @@ namespace Tideglass
                 Text(r,SignalNames[signal],d > 22 ? 16 : 14,Deep);
             }
         }
-        private void Tab(bool tide)
+        private void Tab(SeaChart page)
         {
-            int id = tide ? Tide : Calm;
-            var r = PageBox(tide);
+            int id = Calm + (int)page;
+            var r = PageBox(page);
             if (Held(id)) r.y += 1;
-            bool active = tide == TidePage;
+            bool active = page == Page;
             Fill(r,active ? Paper : hovering == id ? Lagoon : Bay,8);
-            int done = 0;
-            for (int i = 0; i < Canals.LevelCount; i++)
-                if (PlayerPrefs.GetInt(Canals.Record(i,tide),0) > 0) done++;
-            bool shortLabel = r.width < 154;
-            float amount = shortLabel ? 45 : 56;
-            Text(At(r,shortLabel ? 6 : 12,0,r.width - amount - (shortLabel ? 8 : 15),r.height),
-                Journey(tide),shortLabel ? 15 : 17,active ? Deep : Paper,Left);
-            Text(At(r,r.width-amount-5,0,amount,r.height),done+"/"+Canals.LevelCount,
-                shortLabel ? 13 : 15,active ? Bay : Sea);
+            int done = voyage.Complete(page);
+            bool narrow = r.width < 144;
+            string amount = done + "/" + Canals.LevelCount;
+            if (narrow)
+            {
+                Text(At(r,3,1,r.width-6,23),Journey(page),15,active ? Deep : Paper);
+                Text(At(r,3,21,r.width-6,21),amount,13,active ? Bay : Sea);
+            }
+            else
+            {
+                Text(At(r,11,0,r.width-62,r.height),Journey(page),17,active ? Deep : Paper,Left);
+                Text(At(r,r.width-55,0,49,r.height),amount,15,active ? Bay : Sea);
+            }
             if (active) Fill(At(r,9,r.height - 4,r.width-18,4),Accent,2);
-        }
-        private void ShowNote()
-        {
-            if (!ShowTip) return;
-            var r = TipBox;
-            string tip = Compact ? T("Otoč kanály a spoj ostrovy vodou.", "Turn the canals to connect all islands.") :
-                T("Otoč kanály. Priveď vodu na každý ostrov.", "Turn the canals. Bring water to every island.");
-            Fill(r,Ink,14);
-            if (Current.Tide) tip = T("Rovnaké písmená sa otáčajú spolu.", "Matching letters turn together.");
-            if (hint) tip = HintText;
-            Text(r,Time.unscaledTime < tipEnd ? note : tip,15,confirmReset ? Accent : Paper);
         }
         private void ShowChartView()
         {
@@ -389,10 +406,11 @@ namespace Tideglass
             if (!Compact)
             {
                 Flag(r.x + 30,r.y + 35,Accent);
-                Text(At(r,52,10,151,51),T("Lodný denník","Ship’s log"),20,Paper,Left);
+                Text(At(r,52,10,115,51),T("Plavby","Voyages"),20,Paper,Left);
             }
-            Tab(false);
-            Tab(true);
+            Tab(SeaChart.Islands);
+            Tab(SeaChart.HighTide);
+            Tab(SeaChart.Keepers);
             PanelKey(Close,CloseBox);
             for (int i = 0; i < Canals.LevelCount; i++)
             {
@@ -400,8 +418,9 @@ namespace Tideglass
                 var cell = IslandBox(i);
                 if (Held(id)) cell.y += 2;
                 bool focused = ChartFocus == i;
-                bool current = i == Current.Level && Current.Tide == TidePage;
+                bool current = i == Current.Level && Current.Chart == Page;
                 bool beat = Best(i)>0;
+                bool gold = voyage.Awards(Page, i) == AllSeals;
                 var fill = Held(id) ? Pressed : focused ? Accent : hovering==id ? Lagoon : Bay;
                 var ink = Held(id) || focused ? Deep : Paper;
                 var sub = Held(id) || focused ? Ink : beat ? Sea : Muted;
@@ -420,7 +439,11 @@ namespace Tideglass
                     Text(At(cell,9,baseline,30,22),Ordinal(i),14,sub,Left);
                     Text(At(cell,preview ? 67 : 41,baseline,cell.width-(preview ? 77 : 51),22),detail,14,sub,Right);
                     if (preview) MiniMap(cell.x+49,cell.y+baseline+11,24,i);
-                    if (beat) Tick(cell.x+(preview ? 74 : 47),cell.y+baseline+11,sub);
+                    if (beat)
+                    {
+                        if (gold) SealMark(cell.x+(preview ? 74 : 47), cell.y+baseline+11);
+                        else Tick(cell.x+(preview ? 74 : 47),cell.y+baseline+11,sub);
+                    }
                 }
                 else
                 {
@@ -428,45 +451,32 @@ namespace Tideglass
                     MiniMap(x + 4,y,40,i);
                     if (beat)
                     {
-                        Dot(x+21,y+18,10,Sea); Tick(x+21,y+18,Deep);
+                        if (gold) SealMark(x+21,y+18);
+                        else { Dot(x+21,y+18,10,Sea); Tick(x+21,y+18,Deep); }
                     }
                     Text(At(cell,66,cell.height*.5f-25,cell.width-71,27),IslandName(i),IslandName(i).Length > 15 && cell.width < 243 ? 15 : 17,ink,Left);
                     Text(At(cell,66,cell.height*.5f,cell.width-71,25),Ordinal(i)+"   ·   "+detail,15,sub,Left);
                 }
             }
-            string footer = Compact ? (TidePage ? T("Rovnaké písmená sa otáčajú spolu.", "Matching letters turn together.")
-                    : T("Ťahy ostanú uložené počas hry.", "Your moves stay until you exit."))
+            string footer = Compact ? (Page == SeaChart.Keepers ? T("Zaveď oba prúdy k správnym majákom.", "Take both currents to their own lights.")
+                    : TidePage ? T("Rovnaké písmená sa otáčajú spolu.", "Matching letters turn together.")
+                    : T("Kniha vpravo hore ukáže pravidlá.", "Open the book to learn the rules."))
                 : T("T  ·  plavba      Šípky  ·  výber      Enter  ·  hrať      Esc  ·  zatvoriť",
                     "T  ·  voyage      Arrows  ·  choose      Enter  ·  play      Esc  ·  close");
             Text(new Rect(r.x+8,r.yMax-37,r.width-16,28),footer,14,Muted);
-        }
-        private void ShowVictory()
-        {
-            var r = WinBox;
-            Plaque(r,Deep,18);
-            Dot(Mid,r.y+4,26,Accent);
-            Flag(Mid,r.y+4,Deep);
-            Text(At(r,6,34,r.width-12,36),T("Voda je na každom ostrove!", "Every island is flowing!"),Compact ? 21 : 24,Paper);
-            for (int i=0; i<3; i++)
-            {
-                float w = (r.width-36)/3;
-                string caption = i == 0 ? T("ŤAHY","TURNS") : i==1 ? T("REKORD","BEST") : T("CIEĽ","PAR");
-                int value = i==0 ? Current.Turns : i==1 ? Best(Current.Level) : Current.Par;
-                Text(At(r,18 + i*w,79,w,21),caption,14,Muted);
-                Text(At(r,18 + i*w,99,w,40),value.ToString(),25,i==1 ? Sea : Paper);
-            }
-            var b = Held(Next) ? Shift(NextBox,0,2) : NextBox;
-            Plaque(b,Surface(Next,true),10);
-            Text(b,Current.Level == Canals.LevelCount-1 ? T("Mapa ostrovov","Island chart") :
-                T("Ďalej  ·  ","Next  ·  ")+IslandName(Current.Level+1),17,Deep);
         }
         void OnGUI()
         {
             if (Current == null || Event.current.type != EventType.Repaint) return;
             if (ChartOpen) { ShowChartView(); return; }
+            if (MailOpen) { ShowMail(); return; }
+            if (BookOpen) { ShowBook(); return; }
+            if (Current.Keepers) Waymarks();
             Signals();
+            if (Watching) { ShowPlayback(); return; }
             PanelKey(Map,KeyBox(Map));
             Gauge();
+            PanelKey(Book,KeyBox(Book));
             PanelKey(Audio,KeyBox(Audio),!muted);
             PanelKey(Lang,KeyBox(Lang));
             PanelKey(Back,KeyBox(Back));

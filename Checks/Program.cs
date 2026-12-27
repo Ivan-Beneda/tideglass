@@ -167,4 +167,167 @@ foreach (int columns in new [] { 2, 3 })
         }
     }
 }
+// Keepers is authored rather than seeded. Every move must be reversible,
+// including a straight gate whose mask looks the same after a half turn.
+int[] keeperPar = { 2, 4, 7, 2, 8, 12, 15, 20, 24, 33, 43, 48 };
+int mixed = 0, closed = 0;
+for (int level = 0; level < Canals.LevelCount; level++)
+{
+    var t = new Canals(level, SeaChart.Keepers);
+    int size = t.Ports.Length;
+    Require(keys.Add(Canals.Record(level, t.Chart)) && t.Keepers && !t.Tide, "New chart has its own record");
+    Require(t.Par == keeperPar[level] && !t.Solved, "Authored difficulty");
+    Require(t.Spring.Count(x => x == 1) == 1 && t.Spring.Count(x => x == 2) == 1, "Exactly two springs");
+    Require(t.Beacon.Count(x => x == 1) == 1 && t.Beacon.Count(x => x == 2) == 1, "Exactly two beacons");
+    Require(t.Ports.Sum(n => System.Numerics.BitOperations.PopCount((uint)n)) == 2 * (size - 2), "Two trees");
+    Require((level < 3) == (t.Gates == 0) && (level < 6) == (t.Pairs == 0), "Mechanics in chapter order");
+    var original = t.Ports.ToArray();
+    var inlets = t.Inlet.ToArray();
+    var flow = t.Currents.ToArray();
+    for (int i = 0; i < size; i++)
+    {
+        if (t.Beacon[i] != 0 || t.Spring[i] != 0) Require(!t.Turn(i), "Structures are anchored");
+        if (!t.CanTurn(i)) continue;
+        int other = t.Partner(i);
+        if (other >= 0) Require(t.Partner(other) == i && t.Symmetry(i) == t.Symmetry(other), "Reversible pair");
+        Require(t.Turn(i), "Free island");
+        for (int k = 0; k < size; ++k)
+        {
+            int steps = k == i || k == other ? 1 : 0;
+            Require(t.Ports[k] == Canals.Rotate(original[k], steps) && t.Inlet[k] == Canals.Rotate(inlets[k], steps),
+                "Valve and channel rotate together");
+            Require(t.Wet[k] == (t.Currents[k] != 0) && t.Wet[k] == (t.Depth[k] >= 0), "Visible current");
+        }
+        Require(t.Undo() == i && t.Ports.SequenceEqual(original) && t.Inlet.SequenceEqual(inlets) &&
+            t.Currents.SequenceEqual(flow), "Undo restores the two flows");
+    }
+    if (level == 3)
+    {
+        // C1 initially points upstream. All port masks match but no water passes.
+        Require(t.ClosedGates == 1 && t.Blocked[2] && !t.Wet[2] && t.Lit == 1, "Reversed valve blocks the light");
+        Require(t.Hint() == 2 && t.Turn(2) && !t.Solved && t.Turn(2) && t.Solved, "Half turn");
+        Require(t.Ports.SequenceEqual(original) && !t.Inlet.SequenceEqual(inlets), "Mask alone is insufficient");
+        t.Reset();
+    }
+    if (level == 4)
+    {
+        Require(t.Currents.Count(c => c == Canals.Mixed) == 4 && t.Conflicts == 4, "Both springs contaminate each other");
+        Require(t.Turn(5) && t.Currents.All(c => c != Canals.Mixed), "Cutting the connection clears contamination");
+        t.Reset();
+    }
+    var solution = new List<int>();
+    while (!t.Solved && t.Turns < 4 * size)
+    {
+        var i = t.Hint();
+        Require(t.Turn(i), "Guided route");
+        solution.Add(i);
+    }
+    Require(t.Solved && t.Lit == 2 && t.Turns == t.Par && t.Conflicts == 0 &&
+        t.Currents.All(c => c == Canals.Sun || c == Canals.Moon), "Clear, separate currents");
+    Console.WriteLine($"Keepers {level+1}, gates {t.Gates}, pairs {t.Pairs}, reference {t.Par}, tiles {string.Join(",",solution)}");
+    foreach (var i in solution.AsEnumerable().Reverse()) Require(t.Undo() == i, "Undo all gates");
+    var random = new Random(7345 + level);
+    for (int round = 0; round < 40; ++round)
+    {
+        t.Reset();
+        Require(t.Ports.SequenceEqual(original) && t.Inlet.SequenceEqual(inlets) && t.Currents.SequenceEqual(flow),
+            "Reset all orientations and current flags");
+        for (int k = 0; k < 64 && !t.Solved; ++k)
+        {
+            if (random.Next(5) == 0) t.Undo();
+            else t.Turn(random.Next(size));
+            if (t.ClosedGates != 0) { Require(t.Conflicts > 0 && !t.Solved, "No closed gate can win"); closed++; }
+            if (t.Currents.Contains(Canals.Mixed)) { Require(t.Conflicts > 0 && !t.Solved, "No mixed water can win"); mixed++; }
+        }
+        for (int k = 0; k < 4 * size && !t.Solved; ++k) Require(t.Turn(t.Hint()), "Recovery with gates and pairs");
+        Require(t.Solved && t.Lit == 2, "Random route recovered");
+    }
+}
+Require(closed > 0 && mixed > 0, "Both failure modes exercised");
+Require(keys.Count == Canals.ChartCount * Canals.LevelCount, "Independent records for each bay");
+var charts = new Voyage();
+charts.SetPage(SeaChart.Keepers);
+var work = charts.Visit(3);
+work.Turn(work.Hint());
+charts.Toggle();
+charts.SetPage(SeaChart.HighTide);
+charts.Toggle();
+Require(charts.Page == SeaChart.Keepers && charts.Active == work && work.Turns == 1, "Chart cancellation preserves sluice");
+charts.Toggle();
+charts.SetPage(SeaChart.Islands);
+var older = charts.Visit(3);
+Require(!older.Keepers && !older.Tide && older.Turns == 0, "No shared turns");
+charts.Toggle();
+charts.SetPage(SeaChart.Keepers);
+Require(charts.Visit(3) == work && work.Turn(work.Hint()) && work.Solved, "Resume correct inlet");
+// Run the playback viewer on every board. Assisting a run must survive an
+// undo. Beginning a fresh one resets assistance but preserves previous awards.
+for (int chart = 0; chart < Canals.ChartCount; chart++)
+{
+    SeaChart page = (SeaChart)chart;
+    var log = new Voyage();
+    log.SetPage(page);
+    Require(log.Watch() == null && !log.Finish() && log.Complete(page) == 0, "Empty log is silent");
+    for (int level = 0; level < Canals.LevelCount; ++level)
+    {
+        var board = log.Visit(level);
+        Require(!log.CanWatch && board.Turn(board.Hint()), "First stroke");
+        var viewer = log.Watch();
+        var initial = viewer.Board.Ports.ToArray();
+        Require(viewer.Length == 1 && viewer.Step(false) < 0 && viewer.Step(true) >= 0 &&
+            viewer.AtEnd && viewer.Step(true) < 0, "Single-turn viewer bounds");
+        Require(viewer.Step(false) >= 0 && board.Turns == 1 && viewer.Board.Ports.SequenceEqual(initial),
+            "Rewinding a viewer must not undo the actual move");
+        board.Undo();
+        board.MarkHint();
+        board.Turn(board.Hint());
+        board.Undo();
+        Require(board.Assisted && board.Turns == 0, "Undo preserves assistance");
+        while (!board.Solved && board.Turns < 150) board.Turn(board.Hint());
+        Require(log.Finish() && !log.Finish() && log.Best(page, level) == board.Par, "First result saved once");
+        Require(log.Awards(page, level) == (Voyage.Seal.Lit | Voyage.Seal.Par), "Two awards");
+        var moves = board.Moves();
+        var preview = log.Watch();
+        foreach (int i in moves) Require(preview.Next == i && preview.Step(true) == i, "Recorded forward move");
+        Require(preview.Board.Solved && preview.AtEnd && preview.Next < 0 &&
+            preview.Board.Ports.SequenceEqual(board.Ports), "Viewer reaches the recorded solution");
+        foreach (var i in moves.Reverse()) Require(preview.Step(false) == i, "Rewind exact move");
+        Require(preview.Board.Ports.SequenceEqual(initial) && !preview.AtEnd && board.Solved,
+            "Full rewind leaves the winning state alone");
+        var replacement = log.Visit(level, true);
+        Require(!replacement.Assisted && log.CanWatch && log.Watch().Length == moves.Length,
+            "Best course remains available during another attempt");
+        for (int k = 0; !replacement.Solved && k < 150; ++k)
+            Require(replacement.Turn(replacement.Hint()), "Unassisted route");
+        Require(!log.Finish() && log.Awards(page, level) ==
+            (Voyage.Seal.Par | Voyage.Seal.Lit | Voyage.Seal.Unassisted), "Matching a best adds the missing seal");
+        Require(log.Complete(page) == level + 1, "Completion counts islands, not replays");
+        log.Toggle();
+        Require(!log.CanWatch && !log.Finish(), "Browsing does not record a run");
+        log.Toggle();
+    }
+}
+var harbour = new Voyage();
+Require(harbour.Pennants == 0 && harbour.Unfinished(SeaChart.Keepers) == 0,
+    "No letters arrive before the first crossing");
+Require(harbour.ChapterProgress(-1) == 0 && harbour.ChapterProgress(4) == 0,
+    "Invalid chapter");
+for (int chapter = 0; chapter < 4; chapter++)
+{
+    int first = chapter*3;
+    harbour.RestoreRecord(SeaChart.Keepers, first+2, keeperPar[first+2]);
+    harbour.RestoreRecord(SeaChart.Keepers, first+1, keeperPar[first+1]+7);
+    Require(harbour.ChapterProgress(chapter) == 2 && harbour.Pennants == (1 << chapter) - 1,
+        "An incomplete chapter cannot raise a pennant");
+    Require(harbour.Unfinished(SeaChart.Keepers, Canals.LevelCount) == first,
+        "Route wraps to the earliest unfinished bay");
+    Require(harbour.Awards(SeaChart.Keepers, first+1) == Voyage.Seal.Lit &&
+        harbour.Awards(SeaChart.Keepers, first+2) == (Voyage.Seal.Lit | Voyage.Seal.Par),
+        "Historical records imply only verifiable awards");
+    harbour.RestoreRecord(SeaChart.Keepers, first, keeperPar[first]);
+    Require(harbour.ChapterProgress(chapter) == 3 && harbour.Pennants == (1 << (chapter+1)) - 1,
+        "Three deliveries raise the next pennant");
+}
+Require(harbour.Unfinished(SeaChart.Keepers) == -1 && harbour.Unfinished(SeaChart.Islands) == 0,
+    "A finished voyage leaves other charts untouched");
 Console.WriteLine($"{checks} assertions passed.");

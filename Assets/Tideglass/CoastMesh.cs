@@ -4,7 +4,7 @@ using UnityEngine;
 namespace Tideglass
 {
     // Geometry is batched per moving part. Colours are linear and alpha tags the water.
-    public sealed class CoastMesh
+    public sealed partial class CoastMesh
     {
         private readonly List<Vector3> vertices = new List<Vector3>();
         private readonly List<int> indices = new List<int>();
@@ -87,13 +87,13 @@ namespace Tideglass
                 Triangle(basePoint, mid, mid + q, c); Triangle(mid, tip, mid + q, c);
             }
         }
-        public void Lighthouse(float x, float y, float z, float size)
+        public void Lighthouse(float x, float y, float z, float size, int stripe = 0xe5472f)
         {
             Cone(x, y, z, .39f * size, .35f * size, .13f * size, 0x263e52);
-            for (int i = 0; i < 4; i++) Cone(x, y + (.13f + .23f * i) * size, z, (.32f - i * .03f) * size, (.29f - i * .03f) * size, .23f * size, i % 2 == 1 ? 0xfef1ce : 0xe5472f);
+            for (int i = 0; i < 4; i++) Cone(x, y + (.13f + .23f * i) * size, z, (.32f - i * .03f) * size, (.29f - i * .03f) * size, .23f * size, i % 2 == 1 ? 0xfef1ce : stripe);
             Cone(x, y + 1.05f * size, z, .3f * size, .3f * size, .07f * size, 0x193955);
             Cone(x, y + 1.12f * size, z, .18f * size, .18f * size, .23f * size, 0xffd350);
-            Cone(x, y + 1.35f * size, z, .28f * size, .02f * size, .22f * size, 0xd94733);
+            Cone(x, y + 1.35f * size, z, .28f * size, .02f * size, .22f * size, stripe);
             Box(x, y + .31f * size, z - .29f * size, .15f * size, .31f * size, .05f * size, 0x214052);
         }
         // One small ray in the plane of the lagoon. The leading edge flexes

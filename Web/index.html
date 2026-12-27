@@ -32,6 +32,7 @@ button:focus-visible{outline:3px solid white;outline-offset:3px}
 </style></head>
 <body><main id="app">
 <p id="controls" class="sr"></p>
+<p id="tide-status" class="sr" role="status" aria-atomic="true"></p>
 <canvas aria-describedby="controls" id="islands" width="1100" height="688" tabindex="0" aria-label="Tideglass"></canvas>
 <section id="loading" role="status"><svg class="art" viewBox="0 0 310 141" aria-hidden="true">
 <defs><linearGradient id="light" x1="1" x2="0"><stop stop-color="#fff3ac" stop-opacity=".85"/><stop offset="1" stop-color="#fff3ac" stop-opacity="0"/></linearGradient></defs>
@@ -50,14 +51,17 @@ button:focus-visible{outline:3px solid white;outline-offset:3px}
 </svg>
 <h1>Tideglass</h1><p id="status"></p><progress value="0" max="1"></progress><button hidden id="again"></button></section>
 </main><script>
-const sk = new URLSearchParams(location.search).get("lang")==="sk";
+const query = new URLSearchParams(location.search);
+const sk = query.get("lang")==="sk" || (!query.has("lang") && navigator.language.toLowerCase().startsWith("sk"));
 document.documentElement.lang=sk?"sk":"en";
 const $=q=>document.querySelector(q);
 const canvas=$("#islands");
 const statusLine=$("#status");
 const again=$("#again");
-const tip=sk?"Ťukni na kanál alebo ho vyber šípkami a otoč medzerníkom. L otvorí mapu, T zmení plavbu, H poradí, Z vráti ťah. V Prílive otočíš rovnaké písmená naraz.":"Tap a canal or select it with the arrows and press Space. L opens the chart, T changes voyages, H suggests a turn and Z undoes it. In High tide, matching letters turn together.";
-$("#controls").textContent=tip;
+const controls = $("#controls");
+controls.dataset.sk = "Ťukni na kanál alebo ho vyber šípkami a otoč medzerníkom. L otvorí mapu, T zmení plavbu, H poradí a Z vráti ťah. J otvorí denník, P prehrá záznam, C zmení pohľad, V obmedzí pohyb, M prepne zvuk a F jazyk. V Prílive otočíš rovnaké písmená naraz. V Strážcoch oddeľ slnečný a mesačný prúd.";
+controls.dataset.en = "Tap a canal or select it with the arrows and press Space. L opens the chart, T changes voyages, H suggests a turn and Z undoes it. J opens the log, P replays moves, C changes view, V reduces motion, M toggles sound and F switches language. Matching letters rotate together. In Keepers keep the sun and moon currents apart.";
+controls.textContent = sk ? controls.dataset.sk : controls.dataset.en;
 $("progress").setAttribute("aria-label",sk?"Načítanie hry":"Loading game");
 let previous=0;
 function measure(){
@@ -81,13 +85,17 @@ const loader=document.createElement("script");loader.src="./Browser.loader.js";
 loader.onerror=()=>failed("loader");
 loader.onload=async()=>{
   try{
-    await createUnityInstance(canvas,{
+    const game = await createUnityInstance(canvas,{
       dataUrl:"./Browser.data.unityweb",frameworkUrl:"./Browser.framework.js.unityweb",
       codeUrl:"./Browser.wasm.unityweb",streamingAssetsUrl:"StreamingAssets",
-      companyName:"Ivan Beneda",productName:"Tideglass",productVersion:"1.2.0",
+      companyName:"Ivan Beneda",productName:"Tideglass",productVersion:"1.3.0",
       devicePixelRatio:Math.min(devicePixelRatio||1,2),matchWebGLToCanvasSize:true,
       showBanner:(message,type)=>type==="error"?failed(message):console.warn(message)
     },p=>{ $("progress").value=p; });
+    if(!query.has("motion") && window.matchMedia) {
+      const preference = matchMedia("(prefers-reduced-motion: reduce)");
+      preference.addEventListener?.("change", event => game.SendMessage("Island camera", "RespectMotion", event.matches ? "reduce" : "full"));
+    }
     if(document.body.dataset.ready!=="error"){$("#loading").hidden=true;document.body.dataset.ready="true";}
     measure();
   }catch(e){failed(e)}

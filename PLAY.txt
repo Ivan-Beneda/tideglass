@@ -1,4 +1,4 @@
-Tideglass  /  1.2.0  /  Ivan Beneda  /  Windows x64
+Tideglass  /  1.3.0  /  Ivan Beneda  /  Windows x64
 
 Rozbaľ celý priečinok a spusti Tideglass.exe. Hra funguje bez internetu.
 Klikni na ostrov alebo ho vyber šípkami a otoč medzerníkom či Enterom.
@@ -8,9 +8,17 @@ R obnoví úroveň po druhom stlačení. Dokončenú úroveň obnoví hneď.
 L alebo názov ostrova otvorí mapu. Šípky a Enter vyberajú, Esc ju zavrie.
 Stlač T a vyber si plavbu Príliv. Rovnaké písmená sa otáčajú spolu.
 Na Dvojičkách stačí otočiť jeden z dvoch ostrovov s písmenom A.
-Q a E prepínajú susedné úrovne. Jazyk zmeníš tlačidlom vpravo hore.
+T ešte raz otvorí plavbu Strážcovia. Slnko napoj na slnko a mesiac
+na mesiac. Ružové pásiky označujú zmiešanú vodu. Šípka na stavidle
+musí ukazovať po prúde. Na štvrtom ostrove stačí otočiť stavidlo dvakrát.
+A otvorí Mirinu poštu. Za dokončenú trojicu získaš prístavnú vlajku.
+J otvorí denník s pravidlami a pečaťami. C zmení pohľad, V obmedzí pohyb.
+P otvorí záznam. Šípky vľavo a vpravo krokujú, Enter prepína prehrávanie.
+Q a E prepínajú susedné úrovne. F zmení jazyk. Esc sa vráti z ponuky.
 Pri zmene ostrova sa tvoje ťahy zachovajú do vypnutia hry.
-Po zatvorení ostanú v počítači iba najlepšie počty ťahov.
+Hra si po zatvorení pamätá najlepšie počty ťahov. Z nich obnoví listy
+a vlajky. Pri novej plavbe sa otvorí prvý nedokončený ostrov.
+Záznam, pečať za hru bez nápovedy a nastavenia platia počas hrania.
 
 Extract the whole folder and start Tideglass.exe. No internet is needed.
 Click a tile, or use the arrow keys to select and Space or Enter to rotate.
@@ -20,14 +28,28 @@ Press R twice to restart a puzzle. A solved puzzle restarts immediately.
 L or the island name opens the chart. Arrows and Enter choose, Esc closes.
 Press T and choose High tide. Matching letters rotate together.
 On Twins, turn either island marked A to restore the flow.
-Q and E switch islands. Change language at the top right.
-Switching islands preserves moves for this session. Only best results persist.
+Press T again to try Keepers. Match sun with sun and moon with moon.
+Pink stripes mean the currents mixed. The arrows point downstream.
+On the fourth bay turn the reversed gate twice to open it.
+A opens Mira's mail. Each leg of three letters raises a pennant.
+J opens the guide and seals. C changes view. V reduces motion.
+P starts the replay viewer. Left and right step, Enter plays or pauses.
+Q and E change islands. F switches language. Esc goes back.
+Best turn counts restore deliveries and flags. The game opens at
+the first unfinished bay. Replays, the no-hints seal, moves and
+settings are kept for the current session.
 
 Gamepad / Ovládač
 D-pad selects / výber, South / dole rotates / otočí, West / vľavo gives
 a hint / nápoveda, East / vpravo undoes or closes / späť, North / hore
 resets / reštart, Start opens the chart / mapa,
 RB changes the voyage / prepína plavbu.
+LB opens the log / denník. RB in the Keepers log opens mail / pošta.
+R3 switches view / zmení pohľad.
+
+Optional launch flags / Voliteľné parametre
+-tide-keepers -tide-island 4 -tide-en -tide-still
+-tide-high -tide-island 2 -tide-sk
 
 Source and build notes
 https://github.com/Ivan-Beneda/tideglass

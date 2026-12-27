@@ -3,9 +3,10 @@ param([string] $Archive, [switch] $Smoke)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
 $player = Join-Path $root 'Builds/Windows'
-if (!$Archive) { $Archive = Join-Path $root 'Builds/Tideglass-Windows-1.2.0.zip' }
+if (!$Archive) { $Archive = Join-Path $root 'Builds/Tideglass-Windows-1.3.0.zip' }
 $path = [IO.Path]::GetFullPath($Archive)
-if (Test-Path -LiteralPath $path) { throw 'Choose an unused archive path.' }
+$sumFile = $path + '.sha256'
+if ((Test-Path -LiteralPath $path) -or (Test-Path -LiteralPath $sumFile)) { throw 'Choose an unused archive path.' }
 $items = @('D3D12', 'MonoBleedingEdge', 'Tideglass_Data', 'Tideglass.exe',
     'UnityCrashHandler64.exe', 'UnityPlayer.dll', 'dstorage.dll', 'dstoragecore.dll')
 $files = @(Get-Item (Join-Path $root 'PLAY.txt'))
@@ -55,19 +56,25 @@ try {
     }
 } finally { $archiveFile.Dispose() }
 Write-Host $files.Count 'verified members,' (Get-Item $path).Length 'bytes'
-Write-Host 'SHA-256' (Get-FileHash -LiteralPath $path).Hash
+$digest = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant()
+$line = $digest + '  ' + [IO.Path]::GetFileName($path) + [char]10
+[IO.File]::WriteAllText($sumFile, $line, [Text.UTF8Encoding]::new($false))
+if ([IO.File]::ReadAllText($sumFile) -cne $line) { throw 'Checksum mismatch.' }
+Write-Host 'SHA-256' $digest
 if ($Smoke) {
     $test = Join-Path $root ('Temp/WindowsTest-' + [guid]::NewGuid().ToString('N'))
     [IO.Compression.ZipFile]::ExtractToDirectory($path, $test)
     $log = Join-Path $test 'player.log'
-    $run = Start-Process -FilePath (Join-Path $test 'Tideglass/Tideglass.exe') -ArgumentList @(
+    $playerArgs = @(
         '-tide-check', '-screen-fullscreen', '0', '-screen-width', '960', '-screen-height', '600',
         '-logFile', ('"' + $log + '"')
-    ) -WorkingDirectory (Join-Path $test 'Tideglass') -WindowStyle Hidden -PassThru
+    )
+    $run = Start-Process -FilePath (Join-Path $test 'Tideglass/Tideglass.exe') -ArgumentList $playerArgs `
+        -WorkingDirectory (Join-Path $test 'Tideglass') -WindowStyle Hidden -PassThru
     if (!$run.WaitForExit(165000)) { throw "Check still active, PID $($run.Id)" }
     if ($run.ExitCode -ne 0) { throw "Player exited $($run.ExitCode)" }
     if (Select-String -LiteralPath $log -Pattern 'Exception:|Assertion failed|GUI Error:') { throw 'Runtime error' }
-    $line = Select-String -LiteralPath $log -SimpleMatch 'Tideglass player check passed levels 24/24'
-    if (!$line) { throw 'Missing 24-level completion marker' }
+    $line = Select-String -LiteralPath $log -SimpleMatch 'Tideglass player check passed levels 36/36'
+    if (!$line) { throw 'Missing 36-level completion marker' }
     Write-Host $line.Line
 }
